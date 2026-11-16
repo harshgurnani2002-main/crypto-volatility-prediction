@@ -66,6 +66,7 @@ COLUMNS_TO_DROP: List[str] = ["raw_index", "timestamp", "Unnamed: 0"]
 
 CANONICAL_COLUMNS: List[str] = [
     "crypto_name",
+    "coin_group",
     "date",
     "open",
     "high",
@@ -82,6 +83,26 @@ CANONICAL_COLUMNS: List[str] = [
 
 PRICE_COLUMNS: List[str] = ["open", "high", "low", "close"]
 NUMERIC_COLUMNS: List[str] = ["open", "high", "low", "close", "volume", "market_cap"]
+
+# -------------------------------------------------------------------------
+# COIN-LEVEL QUANTIZATION & GROUPING RULES (Freeze Protocol)
+# -------------------------------------------------------------------------
+COIN_GROUP_COLUMN: str = "coin_group"
+COIN_GROUP_PRIMARY: str = "primary"
+COIN_GROUP_SHIB: str = "shib_sensitivity"
+COIN_GROUP_STABLECOIN: str = "stablecoin"
+
+STABLECOIN_NAMES: List[str] = ["Tether", "Binance USD", "USD Coin", "Dai"]
+SHIBA_INU_NAME: str = "Shiba Inu"
+
+COIN_GROUP_RATIONALE: str = (
+    "1. Stablecoins ('Tether', 'Binance USD', 'USD Coin', 'Dai') maintain peg near 1.0 with "
+    "near-zero volatility (~0.4-0.9% daily std dev) and are segregated from volatile assets. "
+    "2. Shiba Inu experienced extreme micro-price quantization (< 1e-6) where 79.03% of its strict "
+    "targets touched prices at or below rounding resolution, requiring separate sensitivity reporting. "
+    "3. Primary analysis filters to coin_group == 'primary' (48 volatile assets). "
+    "When evaluating all 49 non-stablecoin assets, Shiba Inu is included in sensitivity analysis."
+)
 
 # -------------------------------------------------------------------------
 # DATA PREPROCESSING & CADENCE CONSTRAINTS (Option A: Daily Regime)

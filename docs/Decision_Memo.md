@@ -251,7 +251,32 @@ The baseline dataset `data/processed/cleaned_crypto_data.parquet` is officially 
   - `ApeCoin`: 18 observations in daily regime ($\le 2022-04-13$), dropped due to `< 60` observations rule.
   - `Aptos`: 0 observations in daily regime ($\le 2022-04-13$), post-cutoff genesis on `2022-10-23`.
   - `Chain`: 20 observations in daily regime ($\le 2022-04-13$), dropped due to `< 60` observations rule.
-- **Cleaned Parquet SHA-256:** `bdff7049b76a22b5e699fdd472738a42a844d1562fec26108926dabc251cdc32`
-- **Config SHA-256:** `841db382c105b3b9294eaf6ba045ebfa3badf07e7b6fa19a5b6dc8c1459202c5`
-- **Git Commit:** `805c596add490ecd102abda4570f724df6508af6`
+- **Cleaned Parquet SHA-256:** `4eab84e3754aee9605826aaa426b477b6f9a91d45aab5db563a47acaad972a3d`
+- **Config SHA-256:** `a61355cf561077afbdc78bedd27b55e4a83394409352a20947dcbba74641afb8`
 - **Split Rows:** Train = 28,139 (27,880 post-purge) | Val = 20,473 (20,130 post-purge) | Test = 25,359 (25,359 post-purge)
+
+---
+
+## 8. N1 & N4: Coin Groups & Shiba Inu Metrics Reconciliation
+
+### 8.1 Coin Group Classification (N1)
+To ensure quantitative integrity without modifying raw panel dimensions or deleting rows, the processed panel includes the `coin_group` column:
+- **`primary` (48 coins, 67,650 rows):** All standard volatile cryptocurrencies excluding stablecoins and Shiba Inu. Primary institutional modeling is filtered strictly to this group.
+- **`stablecoin` (4 coins, 5,700 rows):** Pegged assets (`Tether`, `Binance USD`, `USD Coin`, `Dai`) exhibiting near-zero daily volatility (~0.4%–0.9% daily std dev).
+- **`shib_sensitivity` (1 coin, 621 rows):** `Shiba Inu`, isolated due to severe micro-price rounding/quantization below $10^{-6}$.
+- **Note on 49 Coins Count:** When considering non-stablecoins as a single category, there are exactly 49 coins (48 primary + 1 Shiba Inu sensitivity asset, total 68,271 rows).
+
+### 8.2 Shiba Inu Metrics Reconciliation (N4)
+Multiple audits examined the micro-pricing behavior of Shiba Inu under different criteria:
+1. **68 Rows (K1 — Single-digit mantissas):** Rows where the raw `close` string is formatted in scientific notation with an integer mantissa of exactly 1 digit (e.g. `'6e-08'`, `'1e-07'`, `'7e-07'`).
+2. **84 Rows (M3 — Closes with $\le 2$ significant digits):** Rows where the raw `close` string has at most two significant digits (e.g. `'6e-08'` [1 digit] or `'1.4e-07'` [2 digits]).
+3. **118 Rows (L2 — Rule B across any OHLC field):** Rows where **any of the four price columns** (`open`, `high`, `low`, or `close`) has $\le 2$ significant digits in raw CSV representation.
+4. **78 Rows (L2 — Intersection Rule A $\cap$ Rule B):** Rows that trigger Rule B ($\le 2$ significant digits on any OHLC field) **AND** fall into the micro-pricing floor ($< 10^{-6}$, Rule A). All 78 rows represent early micro-penny quotes between $10^{-9}$ and $10^{-7}$.
+5. **40 Rows (L2 — Difference Rule B $\setminus$ Rule A):** Rows where an OHLC price has $\le 2$ significant digits (Rule B) **BUT** the price has risen to $\ge 10^{-6}$ (e.g. `'7e-06'`, `'1.2e-05'`), meaning Rule A is not triggered.
+- **Mathematical Identity:** $\text{Intersection (78)} + \text{Difference (40)} = \text{Rule B Total (118)}$.
+
+### 8.3 Schema Evolution (N2)
+- **9 Columns (Initial Phase 1 Raw Ingestion):** `crypto_name`, `date`, `open`, `high`, `low`, `close`, `volume`, `market_cap`, `is_observed`.
+- **11 Columns (Calendar Grid Imputation Flags):** Added `is_imputed` and `is_gap_unfilled` to distinguish true market observations from forward-filled values.
+- **18 Columns (Quant Research Targets & Audit Provenance):** Added `is_interpolated_mcap`, `is_quantized_price`, `log_return`, `target` (strict 7-day volatility), `turnover`, `target_sens` (gap-spanning target), and `source` provenance label.
+- **19 Columns (Final v1 Freeze):** Added `coin_group` (`primary`, `shib_sensitivity`, `stablecoin`) to provide clean segregation for institutional volatility modeling.

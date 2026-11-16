@@ -352,43 +352,99 @@ def test_k3_l1_missing_dates_table_matches_code() -> None:
     )
 
 
-def test_missing_dates_do_not_fall_on_valid_target_dates() -> None:
-    """Verifies that no missing grid date falls on a day where G2 reported valid targets for that coin set."""
-    from src.config import CLEANED_DATA_PATH, REGIME_CUTOFF_DATE
+def test_g2_may_june_2021_valid_target_counts() -> None:
+    """Reproduces May 18 to June 8, 2021 valid-target counts from parquet and fails if they change.
 
-    raw_df = pd.read_csv(RAW_DATA_PATH)
-    raw_df["date_utc"] = (
-        pd.to_datetime(raw_df["date"], utc=True)
-        .dt.tz_localize(None)
-        .dt.strftime("%Y-%m-%d")
-    )
-    obs_dates = set(raw_df["date_utc"])
-    grid = pd.date_range("2013-05-05", REGIME_CUTOFF_DATE, freq="D")
-    grid_dates = [d.strftime("%Y-%m-%d") for d in grid]
-    missing_dates = set(d for d in grid_dates if d not in obs_dates)
+    Expects exactly 0 valid strict targets for every date from 2021-05-18 to 2021-06-07 (21 dates)
+    and exactly 52 valid strict targets for 2021-06-08.
+    """
+    from src.config import CLEANED_DATA_PATH
 
     df_clean = pd.read_parquet(CLEANED_DATA_PATH)
     df_clean["date_str"] = df_clean["date"].astype(str)
 
-    # G2 window: May 14 to June 30, 2021
-    g2_window = df_clean[
-        (df_clean["date_str"] >= "2021-05-14")
-        & (df_clean["date_str"] <= "2021-06-30")
-        & df_clean["target"].notna()
+    # Window 2021-05-18 to 2021-06-08
+    window_df = df_clean[
+        (df_clean["date_str"] >= "2021-05-18") & (df_clean["date_str"] <= "2021-06-08")
     ]
-    g2_valid_dates = set(g2_window["date_str"].unique())
+    daily_valid_counts = (
+        window_df[window_df["target"].notna()]
+        .groupby("date_str")["crypto_name"]
+        .count()
+        .to_dict()
+    )
 
-    # G2 explicitly identified valid targets on May 14-17 and June 8-30
-    assert "2021-06-08" in g2_valid_dates, "2021-06-08 must have valid targets as reported in G2"
-    assert "2021-05-14" in g2_valid_dates, "2021-05-14 must have valid targets as reported in G2"
+    # Assert 0 valid targets for every date between 2021-05-18 and 2021-06-07
+    blackout_dates = pd.date_range("2021-05-18", "2021-06-07", freq="D").strftime("%Y-%m-%d")
+    for d in blackout_dates:
+        count = daily_valid_counts.get(d, 0)
+        assert count == 0, f"Expected 0 valid targets on crash blackout date {d}, got {count}"
 
-    overlap = missing_dates.intersection(g2_valid_dates)
-    assert len(overlap) == 0, f"Missing dates overlap with G2 valid target dates: {overlap}"
+    # Assert exactly 52 valid targets on 2021-06-08
+    june_8_count = daily_valid_counts.get("2021-06-08", 0)
+    assert june_8_count == 52, (
+        f"Expected exactly 52 valid targets on 2021-06-08, got {june_8_count}"
+    )
 
-    # General invariant: across the entire panel, no missing grid date can ever have a valid target
-    all_valid_dates = set(df_clean[df_clean["target"].notna()]["date_str"].unique())
-    panel_overlap = missing_dates.intersection(all_valid_dates)
-    assert len(panel_overlap) == 0, f"Missing dates overlap with valid targets: {panel_overlap}"
+
+def test_coin_group_classification_in_v1_panel() -> None:
+    """Verifies that coin_group column correctly partitions the panel into primary, shib_sensitivity, and stablecoin."""
+    from src.config import (
+        CLEANED_DATA_PATH,
+        COIN_GROUP_COLUMN,
+        COIN_GROUP_PRIMARY,
+        COIN_GROUP_SHIB,
+        COIN_GROUP_STABLECOIN,
+        SHIBA_INU_NAME,
+        STABLECOIN_NAMES,
+    )
+
+    df_clean = pd.read_parquet(CLEANED_DATA_PATH)
+    assert COIN_GROUP_COLUMN in df_clean.columns, f"Column '{COIN_GROUP_COLUMN}' missing from parquet!"
+    assert df_clean[COIN_GROUP_COLUMN].isna().sum() == 0, "Null values found in coin_group!"
+
+    expected_groups = {COIN_GROUP_PRIMARY, COIN_GROUP_SHIB, COIN_GROUP_STABLECOIN}
+    actual_groups = set(df_clean[COIN_GROUP_COLUMN].unique())
+    assert actual_groups == expected_groups, f"Unexpected coin groups: {actual_groups}"
+
+    # Shib sensitivity
+    shib_mask = df_clean[COIN_GROUP_COLUMN] == COIN_GROUP_SHIB
+    shib_coins = df_clean.loc[shib_mask, "crypto_name"].unique()
+    assert list(shib_coins) == [SHIBA_INU_NAME], f"Expected only Shiba Inu in shib_sensitivity, got {shib_coins}"
+    assert len(df_clean[shib_mask]) == 621, f"Expected 621 rows for Shiba Inu, got {len(df_clean[shib_mask])}"
+
+    # Stablecoins
+    stable_mask = df_clean[COIN_GROUP_COLUMN] == COIN_GROUP_STABLECOIN
+    stable_coins = set(df_clean.loc[stable_mask, "crypto_name"].unique())
+    assert stable_coins == set(STABLECOIN_NAMES), f"Expected stablecoins {STABLECOIN_NAMES}, got {stable_coins}"
+    assert len(df_clean[stable_mask]) == 5700, f"Expected 5,700 stablecoin rows, got {len(df_clean[stable_mask])}"
+
+    # Primary
+    primary_mask = df_clean[COIN_GROUP_COLUMN] == COIN_GROUP_PRIMARY
+    primary_coins = df_clean.loc[primary_mask, "crypto_name"].unique()
+    assert len(primary_coins) == 48, f"Expected 48 primary coins, got {len(primary_coins)}"
+    assert len(df_clean[primary_mask]) == 67650, f"Expected 67,650 primary rows, got {len(df_clean[primary_mask])}"
+
+    assert len(primary_coins) + len(shib_coins) == 49, "Non-stablecoin coins count must be 49"
+    assert len(df_clean) == 73971, f"Expected 73,971 total panel rows, got {len(df_clean)}"
+
+
+def test_manifest_v1_schema_matches_parquet() -> None:
+    """Verifies that MANIFEST_v1.csv accurately records the 19-column schema and dtypes."""
+    from src.config import CLEANED_DATA_PATH, MANIFEST_V1_PATH
+
+    assert MANIFEST_V1_PATH.is_file(), f"Manifest file missing at {MANIFEST_V1_PATH}"
+    manifest_df = pd.read_csv(MANIFEST_V1_PATH)
+    assert "schema" in manifest_df.columns, "Schema column missing from MANIFEST_v1.csv"
+    assert manifest_df["column_count"].iloc[0] == 19
+
+    df_clean = pd.read_parquet(CLEANED_DATA_PATH)
+    assert df_clean.shape[1] == 19, f"Expected 19 columns in cleaned parquet, got {df_clean.shape[1]}"
+
+    recorded_schema = manifest_df["schema"].iloc[0]
+    schema_pairs = [pair.split(":") for pair in recorded_schema.split(";")]
+    recorded_cols = [p[0] for p in schema_pairs]
+    assert set(recorded_cols) == set(df_clean.columns), "Schema column names mismatch!"
 
 
 def test_docs_free_of_unsupported_claims() -> None:

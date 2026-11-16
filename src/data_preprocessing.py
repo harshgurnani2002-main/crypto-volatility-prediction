@@ -16,6 +16,10 @@ from src.config import (
     ANNUALIZATION_FACTOR,
     CLEANED_DATA_PATH,
     CLEANED_DATA_V2_PATH,
+    COIN_GROUP_COLUMN,
+    COIN_GROUP_PRIMARY,
+    COIN_GROUP_SHIB,
+    COIN_GROUP_STABLECOIN,
     COIN_SEGMENTS_PATH,
     COLUMNS_TO_DROP,
     EPSILON,
@@ -29,8 +33,10 @@ from src.config import (
     RAW_DATA_PATH,
     RAW_TO_CANONICAL_COLUMNS,
     REGIME_CUTOFF_DATE,
+    SHIBA_INU_NAME,
     SPLIT_TRAIN_END_DATE,
     SPLIT_VAL_END_DATE,
+    STABLECOIN_NAMES,
     TARGET_HORIZON_DAYS,
     TEST_SPLIT_RATIO,
     TRAIN_SPLIT_RATIO,
@@ -666,6 +672,17 @@ def clean_dataset(
     df_final["is_quantized_price"] = (
         valid_pos_prices & (df_final[PRICE_COLUMNS] <= 1e-6).any(axis=1)
     )
+
+    # Step 9: Assign coin group classification ("primary", "shib_sensitivity", "stablecoin")
+    def _assign_coin_group(name: str) -> str:
+        if name == SHIBA_INU_NAME:
+            return COIN_GROUP_SHIB
+        elif name in STABLECOIN_NAMES:
+            return COIN_GROUP_STABLECOIN
+        else:
+            return COIN_GROUP_PRIMARY
+
+    df_final[COIN_GROUP_COLUMN] = df_final["crypto_name"].apply(_assign_coin_group)
 
     logger.info(
         "Option A Data Preprocessing Pipeline completed (%s). Final panel shape: %s with %d assets",
