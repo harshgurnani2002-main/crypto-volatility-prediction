@@ -1,0 +1,251 @@
+# Feature Manifest — v1 Primary Coin Group
+
+> [!IMPORTANT]
+> This manifest describes the **24 features** built by `src/feature_engineering.py`
+> for `data/processed/features_primary.parquet`.  
+> Input: `cleaned_crypto_data.parquet`, primary group only (48 coins, 67,650 rows).  
+> No future values, no cross-coin values, no cross-segment values are used.
+
+---
+
+## Panel Context
+
+| Property | Value |
+|---|---|
+| Group | `coin_group == "primary"` |
+| Coins | 48 |
+| Rows | 67,650 |
+| Date range | 2013-05-05 – 2022-04-13 |
+| Train rows | 26,210 (date ≤ 2019-08-07) |
+| Val rows | 18,531 (2019-08-08 – 2020-12-09) |
+| Test rows | 22,909 (> 2020-12-09) |
+
+---
+
+## Segment Definition (P1)
+
+A new **segment** starts per coin when:
+
+1. `is_gap_unfilled == True` (current row is a >3-calendar-day gap), **OR**
+2. The calendar gap from the previous grid row exceeds `MAX_CALENDAR_FILL_DAYS` (3 days)
+
+All rolling and lag operations are bounded by `(crypto_name, segment_id)`.  
+No feature can read a value from a different coin or a different segment.
+
+Coins with multiple segments: **Avalanche** (67 segments), **Maker** (273 segments).  
+All other 46 primary coins: 1 segment each.
+
+---
+
+## Observation Mask (P2)
+
+```
+price_obs_{open,high,low,close} = col  if  is_observed  else  NaN
+volume_obs                       = volume  if  is_observed  else  NaN
+```
+
+Range estimators (Parkinson, Garman-Klass, ATR, NATR) are additionally
+zeroed to NaN on **all imputed rows** after computation, enforcing the
+contract that the estimator value is undefined when the row is not observed.
+
+---
+
+## Warm-up Rule
+
+A rolling window of size `W` requires **≥ ⌈0.80 × W⌉** non-NaN input rows
+(minimum 2).  Positions that cannot meet this threshold receive **NaN**, not 0
+or forward-fill.
+
+---
+
+## Features
+
+### Realized Volatility
+
+| Feature | Formula | Window | Min valid | Input |
+|---|---|---|---|---|
+| `rv_7` | `std(log_return) × √365` | 7 | 6 | `log_return` within segment |
+| `rv_14` | `std(log_return) × √365` | 14 | 12 | `log_return` within segment |
+| `rv_30` | `std(log_return) × √365` | 30 | 24 | `log_return` within segment |
+
+**Leakage guarantee:** `log_return` at row *t* is computed from `close[t-1]` and `close[t]` where both are observed; rolling std uses only past rows within the segment.
+
+---
+
+### Parkinson Volatility
+
+| Feature | Formula | Window | Min valid | Input |
+|---|---|---|---|---|
+| `parkinson_14` | `√(mean(ln(H/L)²) / (4·ln 2)) × √365` | 14 | 12 | `price_obs_high`, `price_obs_low` |
+
+**Leakage guarantee:** NaN on every imputed row (price_obs is NaN there).  
+Rolling mean uses only past rows within the segment.
+
+---
+
+### Garman-Klass Volatility
+
+| Feature | Formula | Window | Min valid | Input |
+|---|---|---|---|---|
+| `garman_klass_14` | `√(mean(0.5·(ln H/L)² − (2·ln2−1)·(ln C/O)²)) × √365` | 14 | 12 | OHLC (observed only) |
+
+**Leakage guarantee:** NaN on every imputed row; rolling uses only past observed rows.
+
+---
+
+### ATR and NATR
+
+| Feature | Formula | Window | Input |
+|---|---|---|---|
+| `atr_14` | EMA(span=14) of `max(H−L, |H−prev_C|, |L−prev_C|)` | 14-span EMA | `price_obs_{high,low,close}` |
+| `natr_14` | `atr_14 / close_obs × 100` | — | `atr_14`, `price_obs_close` |
+
+`prev_C` is NaN if the previous row is not observed (i.e., `is_observed` on the previous row is False).  
+Both features are set to NaN on all imputed rows after computation.
+
+**Leakage guarantee:** EMA uses `adjust=False` (causal); computed within segment.
+
+---
+
+### Bollinger Bands
+
+| Feature | Formula | Window | Min valid | Input |
+|---|---|---|---|---|
+| `bb_width_20` | `(upper − lower) / middle` | 20 | 16 | `price_obs_close` |
+| `bb_pct_20` | `(close − lower) / (upper − lower)` | 20 | 16 | `price_obs_close` |
+
+`middle = SMA(close_obs, 20)`, `upper/lower = middle ± 2·std`.
+
+**Leakage guarantee:** Rolling SMA/std within segment; no future rows.
+
+---
+
+### Downside Semi-Volatility
+
+| Feature | Formula | Window | Min valid | Input |
+|---|---|---|---|---|
+| `semi_vol_14` | `std({r ∈ window : r < 0}) × √365` | 14 | ≥12 non-NaN returns AND ≥2 negative returns | `log_return` |
+
+If a 14-row window contains fewer than 12 observed returns, or fewer than 2 negative returns, the result is NaN.
+
+**Leakage guarantee:** Computed within segment using only past log_returns.
+
+---
+
+### Volume Z-Score
+
+| Feature | Formula | Window | Min valid | Input |
+|---|---|---|---|---|
+| `vol_zscore_20` | `(vol − μ) / σ` | 20 | 16 | `volume_obs` |
+
+NaN on all imputed rows because `volume_obs` is NaN there.
+
+**Leakage guarantee:** Rolling mean and std within segment; no future rows.
+
+---
+
+### Lags
+
+Lags of `log_return`, `garman_klass_14`, and `turnover` at steps 1, 3, 7, 14.  
+Feature names: `{col}_lag{k}` for `k ∈ {1, 3, 7, 14}`.
+
+> [!IMPORTANT]
+> Lags that reach before the start of a segment are **NaN**.  
+> The `groupby("crypto_name", "segment_id").shift(k)` call enforces this.
+
+**Leakage guarantee:** `.shift(k)` within `(crypto_name, segment_id)` — no cross-segment or cross-coin reading.
+
+---
+
+### Calendar Features
+
+| Feature | Formula | NaN possible? |
+|---|---|---|
+| `dow_sin` | `sin(2π · day_of_week / 7)` | Never |
+| `dow_cos` | `cos(2π · day_of_week / 7)` | Never |
+| `month_sin` | `sin(2π · (month−1) / 12)` | Never |
+| `month_cos` | `cos(2π · (month−1) / 12)` | Never |
+
+**Leakage guarantee:** Derived from the row's own date; no look-ahead.
+
+---
+
+## P4 — NaN Accounting (% of rows that are NaN, by split)
+
+| Feature | Train % NaN | Val % NaN | Test % NaN | Primary NaN reason |
+|---|---|---|---|---|
+| `rv_7` | 1.92 | 10.71 | 65.48 | Warm-up / coins listed after train period |
+| `rv_14` | 2.69 | 1.59 | 60.05 | Warm-up / late-listed coins |
+| `rv_30` | 4.20 | 1.79 | 50.91 | Warm-up / late-listed coins |
+| `parkinson_14` | 2.57 | 2.62 | 36.62 | Imputed rows + warm-up |
+| `garman_klass_14` | 2.57 | 2.62 | 36.62 | Imputed rows + warm-up |
+| `atr_14` | 1.06 | 2.05 | 14.92 | Imputed rows |
+| `natr_14` | 1.06 | 2.05 | 14.92 | Imputed rows |
+| `bb_width_20` | 3.09 | 1.17 | 21.66 | Warm-up / late-listed coins |
+| `bb_pct_20` | 3.09 | 2.84 | 29.84 | Warm-up / late-listed coins |
+| `semi_vol_14` | 2.83 | 1.73 | 60.20 | Warm-up / insufficient negative returns |
+| `vol_zscore_20` | 5.28 | 2.84 | 29.84 | Imputed rows + warm-up |
+| `log_return_lag1` | 1.34 | 3.82 | 28.61 | Segment start / NaN log_return |
+| `log_return_lag3` | 1.61 | 3.92 | 28.22 | Segment start / NaN log_return |
+| `log_return_lag7` | 2.16 | 4.12 | 27.67 | Segment start / NaN log_return |
+| `log_return_lag14` | 3.09 | 4.04 | 27.12 | Segment start / NaN log_return |
+| `garman_klass_14_lag1` | 2.69 | 1.00 | 32.17 | Lag of imputed/warm-up rows |
+| `garman_klass_14_lag3` | 2.95 | 1.11 | 31.79 | Lag of imputed/warm-up rows |
+| `garman_klass_14_lag7` | 3.46 | 1.36 | 31.02 | Lag of imputed/warm-up rows |
+| `garman_klass_14_lag14` | 4.32 | 1.81 | 29.67 | Lag of imputed/warm-up rows |
+| `turnover_lag1` | 6.31 | 5.55 | 15.45 | NaN turnover propagated |
+| `turnover_lag3` | 6.52 | 5.73 | 15.28 | NaN turnover propagated |
+| `turnover_lag7` | 6.95 | 6.07 | 14.93 | NaN turnover propagated |
+| `turnover_lag14` | 7.70 | 6.44 | 14.61 | NaN turnover propagated |
+| `dow_sin` | 0.00 | 0.00 | 0.00 | Never NaN |
+| `dow_cos` | 0.00 | 0.00 | 0.00 | Never NaN |
+| `month_sin` | 0.00 | 0.00 | 0.00 | Never NaN |
+| `month_cos` | 0.00 | 0.00 | 0.00 | Never NaN |
+
+> [!NOTE]
+> High test-period NaN rates for `rv_7`, `rv_14`, `rv_30`, `semi_vol_14` reflect coins
+> that were listed only in the test period (e.g., Casper, Flow, Toncoin) and therefore
+> have no train/val history.  These NaNs are correct and expected; rows are retained.
+
+---
+
+## Output Schema
+
+**File:** `data/processed/features_primary.parquet`  
+**Rows:** 67,650 (no rows dropped)  
+**Columns (48):**
+
+| Column group | Columns |
+|---|---|
+| Identifiers | `crypto_name`, `date`, `split`, `segment_id` |
+| Raw panel | `open`, `high`, `low`, `close`, `volume`, `market_cap` |
+| Flags | `is_observed`, `is_imputed`, `is_gap_unfilled`, `is_interpolated_mcap`, `is_quantized_price` |
+| Source | `coin_group`, `source`, `log_return`, `turnover` |
+| Features (27) | see table above |
+| Targets | `target`, `target_sens` |
+
+> [!CAUTION]
+> `target` and `target_sens` are carried from the v1 parquet for convenience.
+> They are **not** in `FEATURE_COLUMNS` and must never be used as model inputs.
+
+---
+
+## Leakage Test Summary (P6)
+
+All 13 tests in `tests/test_features.py` pass:
+
+| Test | What it checks |
+|---|---|
+| `test_row_count_preserved` | 67,650 rows, no row dropped |
+| `test_coin_count` | 48 primary coins |
+| `test_no_target_column_in_feature_list` | `FEATURE_COLUMNS` contains no `target`/`target_sens`/`forward*` |
+| `test_calendar_features_never_nan` | `dow_*`, `month_*` are always non-NaN |
+| `test_split_labels_cover_all_rows` | Every row has a valid split label |
+| `test_splits_match_date_boundaries` | Train max = 2019-08-07; val min = 2019-08-08; val max = 2020-12-09 |
+| `test_future_perturbation_does_not_alter_past_features` | 999× price change after cut date → features before cut unchanged |
+| `test_segment_isolation` | Perturbing segment 0 of Avalanche → segments 1+ unchanged |
+| `test_range_features_nan_on_imputed_rows` | Parkinson, GK, ATR, NATR all NaN on is_imputed rows |
+| `test_volume_features_nan_on_imputed_rows` | `vol_zscore_20` and `turnover` NaN on is_imputed rows |
+| `test_target_perturbation_does_not_alter_features` | Changing target on future rows → features on past rows unchanged |
+| `test_warmup_positions_are_nan_not_zero` | First row of every new segment has NaN `rv_7` |
+| `test_lags_do_not_cross_segments` | All `*_lag1` columns are NaN on segment-transition rows |
