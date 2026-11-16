@@ -54,36 +54,38 @@ MIN_OBS_FRAC: float = 0.80
 
 
 # ---------------------------------------------------------------------------
-# P1 — Segment construction
+# R1 / P1 — Segment construction
 # ---------------------------------------------------------------------------
 
 def _build_segments(df: pd.DataFrame) -> pd.DataFrame:
     """Add segment_id per coin.
 
-    A new segment starts when:
-      • is_gap_unfilled == True  (current row is a >3-day gap)
-      • calendar gap to the previous grid row > MAX_CALENDAR_FILL_DAYS
+    Redefined per R1: segment_id increments once per break episode. A run of
+    consecutive gap or unfilled rows constitutes one break. When valid observation
+    data resumes following an unfilled gap sequence (or calendar gap > 3 days),
+    segment_id increments by 1.
 
-    Segment IDs are coin-local (reset to 0 for each coin).
+    Segment IDs are coin-local (0-indexed for each coin).
     """
     df = df.sort_values(["crypto_name", "date"]).copy()
-    df["_prev_date"] = df.groupby("crypto_name")["date"].shift(1)
+    grouped = df.groupby("crypto_name")
+    df["_prev_unfilled"] = grouped["is_gap_unfilled"].shift(1).fillna(False)
+    df["_prev_date"] = grouped["date"].shift(1)
     df["_cal_gap"] = (df["date"] - df["_prev_date"]).dt.days
 
-    # Break = gap_unfilled on this row  OR  calendar gap > 3 days
-    df["_is_break"] = df["is_gap_unfilled"] | (
-        df["_cal_gap"].fillna(0) > MAX_CALENDAR_FILL_DAYS
+    # New segment start: a valid observation row following an unfilled gap run or calendar jump > 3d
+    df["_is_new_seg"] = (~df["is_gap_unfilled"]) & (
+        df["_prev_unfilled"] | (df["_cal_gap"].fillna(0) > MAX_CALENDAR_FILL_DAYS)
     )
 
-    # Cumulative break count per coin → segment_id
-    df["segment_id"] = df.groupby("crypto_name")["_is_break"].cumsum().astype(int)
+    df["segment_id"] = grouped["_is_new_seg"].cumsum().astype(int)
 
-    df = df.drop(columns=["_prev_date", "_cal_gap", "_is_break"])
+    df = df.drop(columns=["_prev_unfilled", "_prev_date", "_cal_gap", "_is_new_seg"])
     return df
 
 
 # ---------------------------------------------------------------------------
-# P2 — Observation masks
+# P2 / R2 — Observation masks and clean return recomputation
 # ---------------------------------------------------------------------------
 
 def _apply_obs_mask(df: pd.DataFrame) -> pd.DataFrame:
@@ -91,6 +93,31 @@ def _apply_obs_mask(df: pd.DataFrame) -> pd.DataFrame:
     for col in ("open", "high", "low", "close"):
         df[f"price_obs_{col}"] = np.where(df["is_observed"], df[col], np.nan)
     df["volume_obs"] = np.where(df["is_observed"], df["volume"], np.nan)
+    return df
+
+
+def _recompute_clean_log_returns(df: pd.DataFrame) -> pd.DataFrame:
+    """Recomputes daily clean log returns from price_obs_close within (crypto_name, segment_id).
+
+    Per R2: Computed directly from observation-masked prices so that price perturbations
+    propagate directly to log returns and rolling volatility features.
+    """
+    grp_seg = df.groupby(["crypto_name", "segment_id"], sort=False)
+    prev_date = grp_seg["date"].shift(1)
+    prev_close = grp_seg["price_obs_close"].shift(1)
+    curr_close = df["price_obs_close"]
+
+    valid_mask = (
+        df["is_observed"]
+        & prev_close.notna()
+        & ((df["date"] - prev_date).dt.days == 1)
+        & (curr_close > 0)
+        & (prev_close > 0)
+    )
+
+    log_returns = np.full(len(df), np.nan, dtype=np.float64)
+    log_returns[valid_mask] = np.log(curr_close[valid_mask] / prev_close[valid_mask])
+    df["log_return"] = log_returns
     return df
 
 
@@ -366,6 +393,9 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
 
     # --- P2: observation masks
     prim = _apply_obs_mask(prim)
+
+    # --- R2: recompute clean log_returns from price_obs_close within segment
+    prim = _recompute_clean_log_returns(prim)
 
     # --- P3: features
     logger.info("Computing rv features …")

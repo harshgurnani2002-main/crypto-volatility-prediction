@@ -100,53 +100,49 @@ def test_splits_match_date_boundaries(feat: pd.DataFrame) -> None:
     )
 
 
+def test_segment_counts_avalanche_and_maker(feat: pd.DataFrame) -> None:
+    """R1: Avalanche must have exactly 2 segments and Maker exactly 3 segments."""
+    av_segs = feat[feat["crypto_name"] == "Avalanche"]["segment_id"].nunique()
+    mkr_segs = feat[feat["crypto_name"] == "Maker"]["segment_id"].nunique()
+    assert av_segs == 2, f"Expected Avalanche to have 2 segments, got {av_segs}"
+    assert mkr_segs == 3, f"Expected Maker to have 3 segments, got {mkr_segs}"
+
+
 # ---------------------------------------------------------------------------
-# P6-1 — Future perturbation test
+# R3 / P6-1 — Future perturbation test (Zero-Tolerance Leakage Guard)
 # ---------------------------------------------------------------------------
 
 def test_future_perturbation_does_not_alter_past_features(raw: pd.DataFrame) -> None:
-    """Perturb all prices after a cut date; features at or before the cut
-    must be identical to the unperturbed output.
+    """R3: Perturb all prices across all primary coins after a clean cutoff date (2021-04-20)
+    where rv_7 is non-NaN for 45 coins.
 
-    If any feature uses a future row, this test will fail.
+    Assert every feature at or before the cutoff is completely unchanged, with
+    strict zero tolerance ((o == p) | (both NaN)).
     """
-    CUT = pd.Timestamp("2021-06-01")
-    COIN = "Bitcoin"
+    CUT = pd.Timestamp("2021-04-20")
 
     raw_mod = raw.copy()
     raw_mod["date"] = pd.to_datetime(raw_mod["date"])
 
-    # Perturb prices after CUT for the chosen coin
-    mask_future = (raw_mod["crypto_name"] == COIN) & (raw_mod["date"] > CUT)
+    # Perturb prices after CUT for all coins
+    mask_future = raw_mod["date"] > CUT
     for col in ("open", "high", "low", "close"):
         raw_mod.loc[mask_future, col] *= 999.0
 
     feat_orig = build_features(raw)
     feat_pert = build_features(raw_mod)
 
-    orig_btc = feat_orig[
-        (feat_orig["crypto_name"] == COIN)
-        & (pd.to_datetime(feat_orig["date"]) <= CUT)
-    ].set_index("date")
+    orig_past = feat_orig[pd.to_datetime(feat_orig["date"]) <= CUT]
+    pert_past = feat_pert[pd.to_datetime(feat_pert["date"]) <= CUT]
 
-    pert_btc = feat_pert[
-        (feat_pert["crypto_name"] == COIN)
-        & (pd.to_datetime(feat_pert["date"]) <= CUT)
-    ].set_index("date")
-
-    # Check numeric feature columns that existed before cut
-    num_cols = [c for c in FEATURE_COLUMNS
-                if c not in ("dow_sin", "dow_cos", "month_sin", "month_cos")]
-    for col in num_cols:
-        if col in orig_btc.columns and col in pert_btc.columns:
-            o = orig_btc[col].values
-            p = pert_btc[col].values
-            # Compare only where both are non-NaN
-            both_valid = (~np.isnan(o)) & (~np.isnan(p))
-            if both_valid.any():
-                assert np.allclose(o[both_valid], p[both_valid], rtol=1e-6), (
-                    f"Future perturbation changed {col} at or before {CUT}"
-                )
+    for col in FEATURE_COLUMNS:
+        o = orig_past[col].values
+        p = pert_past[col].values
+        both_nan = np.isnan(o) & np.isnan(p)
+        exact_equal = (o == p) | both_nan
+        assert exact_equal.all(), (
+            f"Future perturbation changed {col} at or before {CUT} on {(~exact_equal).sum()} rows (zero tolerance violated)"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -155,10 +151,9 @@ def test_future_perturbation_does_not_alter_past_features(raw: pd.DataFrame) -> 
 
 def test_segment_isolation(raw: pd.DataFrame) -> None:
     """Modifying prices in segment 0 of Avalanche must not change features
-    in segment 1+ of Avalanche.
+    in segment 1 of Avalanche.
 
-    Avalanche has 67 segments (many gap-unfilled rows), making it the
-    best test candidate.
+    Avalanche has 2 segments (segment 0 in val before gap, segment 1 in val/test after gap).
     """
     COIN = "Avalanche"
 
