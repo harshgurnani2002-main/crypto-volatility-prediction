@@ -262,7 +262,7 @@ The baseline dataset `data/processed/cleaned_crypto_data.parquet` is officially 
 ### 8.1 Coin Group Classification (N1)
 To ensure quantitative integrity without modifying raw panel dimensions or deleting rows, the processed panel includes the `coin_group` column:
 - **`primary` (48 coins, 67,650 rows):** All standard volatile cryptocurrencies excluding stablecoins and Shiba Inu. Primary institutional modeling is filtered strictly to this group.
-- **`stablecoin` (4 coins, 5,700 rows):** Pegged assets (`Tether`, `Binance USD`, `USD Coin`, `Dai`) exhibiting near-zero daily volatility (~0.4%–0.9% daily std dev).
+- **`stablecoin` (4 coins, 5,700 rows):** Pegged assets (`Tether`, `Binance USD`, `USD Coin`, `Dai`) separated because their return distribution differs from the volatile coins, with annualized volatility by coin of: Tether 9.42%, Binance USD 8.19%, USD Coin 8.24%, and Dai 17.25%.
 - **`shib_sensitivity` (1 coin, 621 rows):** `Shiba Inu`, isolated due to severe micro-price rounding/quantization below $10^{-6}$.
 - **Note on 49 Coins Count:** When considering non-stablecoins as a single category, there are exactly 49 coins (48 primary + 1 Shiba Inu sensitivity asset, total 68,271 rows).
 
@@ -275,8 +275,5 @@ Multiple audits examined the micro-pricing behavior of Shiba Inu under different
 5. **40 Rows (L2 — Difference Rule B $\setminus$ Rule A):** Rows where an OHLC price has $\le 2$ significant digits (Rule B) **BUT** the price has risen to $\ge 10^{-6}$ (e.g. `'7e-06'`, `'1.2e-05'`), meaning Rule A is not triggered.
 - **Mathematical Identity:** $\text{Intersection (78)} + \text{Difference (40)} = \text{Rule B Total (118)}$.
 
-### 8.3 Schema Evolution (N2)
-- **9 Columns (Initial Phase 1 Raw Ingestion):** `crypto_name`, `date`, `open`, `high`, `low`, `close`, `volume`, `market_cap`, `is_observed`.
-- **11 Columns (Calendar Grid Imputation Flags):** Added `is_imputed` and `is_gap_unfilled` to distinguish true market observations from forward-filled values.
-- **18 Columns (Quant Research Targets & Audit Provenance):** Added `is_interpolated_mcap`, `is_quantized_price`, `log_return`, `target` (strict 7-day volatility), `turnover`, `target_sens` (gap-spanning target), and `source` provenance label.
-- **19 Columns (Final v1 Freeze):** Added `coin_group` (`primary`, `shib_sensitivity`, `stablecoin`) to provide clean segregation for institutional volatility modeling.
+### 8.3 Final Canonical Schema (19 Columns)
+The final frozen v1 panel contains exactly 19 canonical columns: `date` (`datetime64[us]`), `open` (`float64`), `high` (`float64`), `low` (`float64`), `close` (`float64`), `volume` (`float64`), `market_cap` (`float64`), `crypto_name` (`str`), `coin_group` (`str`), `is_observed` (`bool`), `is_imputed` (`bool`), `is_gap_unfilled` (`bool`), `is_interpolated_mcap` (`bool`), `is_quantized_price` (`bool`), `log_return` (`float64`), `target` (`float64`), `turnover` (`float64`), `target_sens` (`float64`), and `source` (`str`).

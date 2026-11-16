@@ -96,8 +96,9 @@ STABLECOIN_NAMES: List[str] = ["Tether", "Binance USD", "USD Coin", "Dai"]
 SHIBA_INU_NAME: str = "Shiba Inu"
 
 COIN_GROUP_RATIONALE: str = (
-    "1. Stablecoins ('Tether', 'Binance USD', 'USD Coin', 'Dai') maintain peg near 1.0 with "
-    "near-zero volatility (~0.4-0.9% daily std dev) and are segregated from volatile assets. "
+    "1. Stablecoins ('Tether', 'Binance USD', 'USD Coin', 'Dai') are separated because their "
+    "return distribution differs from the volatile coins, with annualized volatility by coin of: "
+    "Tether 9.42%, Binance USD 8.19%, USD Coin 8.24%, and Dai 17.25%. "
     "2. Shiba Inu experienced extreme micro-price quantization (< 1e-6) where 79.03% of its strict "
     "targets touched prices at or below rounding resolution, requiring separate sensitivity reporting. "
     "3. Primary analysis filters to coin_group == 'primary' (48 volatile assets). "

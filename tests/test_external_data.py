@@ -421,12 +421,36 @@ def test_coin_group_classification_in_v1_panel() -> None:
 
     # Primary
     primary_mask = df_clean[COIN_GROUP_COLUMN] == COIN_GROUP_PRIMARY
-    primary_coins = df_clean.loc[primary_mask, "crypto_name"].unique()
+    primary_coins = set(df_clean.loc[primary_mask, "crypto_name"].unique())
     assert len(primary_coins) == 48, f"Expected 48 primary coins, got {len(primary_coins)}"
     assert len(df_clean[primary_mask]) == 67650, f"Expected 67,650 primary rows, got {len(df_clean[primary_mask])}"
 
+    # Explicit exclusions from primary group
+    assert SHIBA_INU_NAME not in primary_coins, "Shiba Inu must be excluded from primary group!"
+    assert primary_coins.isdisjoint(stable_coins), f"Stablecoins found in primary group: {primary_coins & stable_coins}"
+
+    # Strict partition verification (no overlap, no missing coins, no missing rows)
+    assert primary_coins.isdisjoint(set(shib_coins)), "Primary and shib groups overlap!"
+    assert stable_coins.isdisjoint(set(shib_coins)), "Stablecoin and shib groups overlap!"
+
+    all_coins = set(df_clean["crypto_name"].unique())
+    partition_union = primary_coins | stable_coins | set(shib_coins)
+    assert partition_union == all_coins, f"Partition missing coins: {all_coins - partition_union}"
+    assert len(all_coins) == 53, f"Expected 53 total retained coins, got {len(all_coins)}"
+
+    total_partition_rows = len(df_clean[primary_mask]) + len(df_clean[stable_mask]) + len(df_clean[shib_mask])
+    assert total_partition_rows == len(df_clean) == 73971, "Coin groups do not exactly partition all panel rows!"
     assert len(primary_coins) + len(shib_coins) == 49, "Non-stablecoin coins count must be 49"
-    assert len(df_clean) == 73971, f"Expected 73,971 total panel rows, got {len(df_clean)}"
+
+
+def test_v1_parquet_source_column_strictly_dataset_v1() -> None:
+    """Verifies that the 'source' column in cleaned_crypto_data.parquet is strictly 'dataset_v1'."""
+    from src.config import CLEANED_DATA_PATH
+
+    df_clean = pd.read_parquet(CLEANED_DATA_PATH)
+    assert "source" in df_clean.columns, "Column 'source' missing from v1 parquet!"
+    unique_sources = df_clean["source"].unique().tolist()
+    assert unique_sources == ["dataset_v1"], f"Expected source to be strictly ['dataset_v1'], got {unique_sources}"
 
 
 def test_manifest_v1_schema_matches_parquet() -> None:
