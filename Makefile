@@ -1,4 +1,4 @@
-.PHONY: setup preprocess test clean train eda app help
+.PHONY: setup preprocess features test clean train eda app help
 
 PYTHON := $(shell if [ -f .venv/bin/python ]; then echo .venv/bin/python; elif [ -f ../.venv/bin/python ]; then echo ../.venv/bin/python; else echo python3; fi)
 UV := $(shell which uv 2>/dev/null || echo /home/legion/.local/bin/uv)
@@ -7,6 +7,7 @@ help:
 	@echo "Available commands:"
 	@echo "  make setup      : Create virtual environment and install dependencies"
 	@echo "  make preprocess : Ingest raw data, clean, and export processed Parquet"
+	@echo "  make features   : Build leak-free features (primary group → features_primary.parquet)"
 	@echo "  make test       : Run comprehensive pytest test suite"
 	@echo "  make clean      : Remove build artifacts, caches, and temp files"
 	@echo "  make train      : (Phase 4 placeholder) Train and tune models"
@@ -25,6 +26,11 @@ preprocess:
 	@echo "Running data preprocessing pipeline..."
 	@PYTHONPATH=. $(PYTHON) -m src.data_preprocessing
 	@echo "Preprocessing complete."
+
+features:
+	@echo "Building leak-free features for primary coin group..."
+	@PYTHONPATH=. $(PYTHON) -m src.feature_engineering
+	@echo "Features complete."
 
 test:
 	@echo "Running unit and temporal integrity test suite..."

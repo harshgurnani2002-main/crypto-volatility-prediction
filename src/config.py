@@ -35,6 +35,7 @@ USE_V2_IN_MODELING: bool = False
 CLEANED_DATA_V2_PATH: Path = PROCESSED_DATA_DIR / "cleaned_crypto_data_v2.parquet"
 
 FEATURED_DATA_PATH: Path = PROCESSED_DATA_DIR / "featured_crypto_data.parquet"
+FEATURES_PRIMARY_PATH: Path = PROCESSED_DATA_DIR / "features_primary.parquet"
 GAP_LOG_PATH: Path = PROCESSED_DATA_DIR / "gap_log.csv"
 COIN_SEGMENTS_PATH: Path = PROCESSED_DATA_DIR / "coin_segments.csv"
 
