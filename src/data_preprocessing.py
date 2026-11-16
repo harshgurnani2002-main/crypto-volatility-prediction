@@ -15,14 +15,17 @@ import pandas as pd
 from src.config import (
     ANNUALIZATION_FACTOR,
     CLEANED_DATA_PATH,
+    CLEANED_DATA_V2_PATH,
     COIN_SEGMENTS_PATH,
     COLUMNS_TO_DROP,
     EPSILON,
+    EXTERNAL_RAW_DATA_PATH,
     GAP_LOG_PATH,
     MAX_CALENDAR_FILL_DAYS,
     MIN_OBSERVATIONS_THRESHOLD,
     NUMERIC_COLUMNS,
     PRICE_COLUMNS,
+    PROCESSED_DATA_DIR,
     RAW_DATA_PATH,
     RAW_TO_CANONICAL_COLUMNS,
     REGIME_CUTOFF_DATE,
@@ -574,6 +577,7 @@ def clean_dataset(
     max_fill_days: int = MAX_CALENDAR_FILL_DAYS,
     gap_log_path: Union[str, Path] = GAP_LOG_PATH,
     segments_path: Union[str, Path] = COIN_SEGMENTS_PATH,
+    source: str = "dataset_v1",
 ) -> pd.DataFrame:
     """Executes the complete Option A cleaning, filtering, and imputation pipeline.
 
@@ -586,6 +590,7 @@ def clean_dataset(
        never fills volume, and sets status flags (is_observed, is_imputed, is_gap_unfilled).
     7. Computes contiguous segments and exports coin_segments.csv.
     8. Computes clean log returns, forward realized volatility target, and turnover.
+    9. Assigns provenance source tag ('dataset_v1' or 'dataset_v2').
 
     Args:
         df: Raw or semi-processed DataFrame.
@@ -594,11 +599,12 @@ def clean_dataset(
         max_fill_days: Calendar day fill limit (default 3).
         gap_log_path: File path to save gap_log.csv.
         segments_path: File path to save coin_segments.csv.
+        source: Provenance label for the data source.
 
     Returns:
         Cleaned daily panel DataFrame with return, target, and turnover metrics.
     """
-    logger.info("Starting Option A Data Preprocessing Pipeline")
+    logger.info("Starting Option A Data Preprocessing Pipeline (source: %s)", source)
     df_clean = standardize_columns(df)
 
     if "date" not in df_clean.columns or "crypto_name" not in df_clean.columns:
@@ -630,8 +636,12 @@ def clean_dataset(
     df_final = compute_turnover(df_final)
     df_final = compute_gap_spanning_sensitivity_target(df_final)
 
+    # Step 7: Assign data provenance tag
+    df_final["source"] = source
+
     logger.info(
-        "Option A Data Preprocessing Pipeline completed. Final panel shape: %s with %d assets",
+        "Option A Data Preprocessing Pipeline completed (%s). Final panel shape: %s with %d assets",
+        source,
         df_final.shape,
         df_final["crypto_name"].nunique(),
     )
@@ -813,10 +823,23 @@ def save_cleaned_data(
 
 def main() -> None:
     """Executes the data preprocessing pipeline from CLI."""
-    logger.info("Executing Option A Data Preprocessing Pipeline")
+    logger.info("Executing Option A Data Preprocessing Pipeline (Baseline v1)")
     raw_df = load_raw_dataset(RAW_DATA_PATH)
-    cleaned_df = clean_dataset(raw_df)
+    cleaned_df = clean_dataset(raw_df, source="dataset_v1")
     save_cleaned_data(cleaned_df, CLEANED_DATA_PATH)
+
+    if EXTERNAL_RAW_DATA_PATH.is_file():
+        logger.info("Executing Option A Data Preprocessing Pipeline (External Expansion v2)")
+        ext_df = load_raw_dataset(EXTERNAL_RAW_DATA_PATH)
+        cleaned_v2_df = clean_dataset(
+            ext_df,
+            gap_log_path=PROCESSED_DATA_DIR / "gap_log_v2.csv",
+            segments_path=PROCESSED_DATA_DIR / "coin_segments_v2.csv",
+            source="dataset_v2",
+        )
+        save_cleaned_data(cleaned_v2_df, CLEANED_DATA_V2_PATH)
+        logger.info("External expansion v2 saved to %s", CLEANED_DATA_V2_PATH)
+
     logger.info("Pipeline execution completed successfully")
 
 
