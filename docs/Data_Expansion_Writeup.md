@@ -1,8 +1,8 @@
-# [DRAFT] Quantitative Research & Engineering Report: Cryptocurrency Data Expansion & Source Reconciliation (`v2`)
+# [NOT FOR SUBMISSION] Quantitative Research & Engineering Report: Cryptocurrency Data Expansion & Source Reconciliation (`v2`)
 
-**Document ID:** `REP-2026-EXP01-DRAFT`  
+**Document ID:** `REP-2026-EXP01-AUDIT-HOLD`  
 **Date:** 2026-11-16  
-**Status:** DRAFT (UNDER AUDIT & PEER REVIEW — NOT FINAL)  
+**Status:** **NOT FOR SUBMISSION** (ON HOLD pending formal resolution of J2 Price Floor Quantization and J3 Upstream Gap Provenance)  
 **Authors:** Quantitative ML Engineering Team  
 **Repository:** `crypto-volatility-prediction`  
 **Primary Artifacts:**  
@@ -12,13 +12,14 @@
 - `data/processed/cleaned_crypto_data_v2.parquet` (v2 Processed Panel)  
 
 > [!WARNING]
-> ### CRITICAL AUDIT FINDINGS (UNDER REVIEW — NOT FINAL)
-> 1. **No Independent Second Source Validated (Upstream Feed Identity):**  
->    Cross-source empirical testing (Audit I1) demonstrated that **96.07% of overlapping price observations match within 0.01%** (median APD = **0.000005%**). Date alignment testing proves zero-day lag; shifting dates by $\pm 1$ day increases median error from $0.000005\%$ to $> 3.0\%$. The external Yahoo Finance download is **not an independent secondary market feed**, but originates from the exact same CryptoCompare (CCC) index feed that originally generated `dataset.csv`. Consequently, `v2` provides an **upstream transmission gap recovery of missing rows**, not an independent cross-exchange validation.
-> 2. **Market Cap Provenance & Invalidation of MC Validation:**  
->    Neither Yahoo Finance chart API nor Binance klines provided historical market capitalization. All `v2` market capitalization values were derived by computing circulating supply from `dataset.csv` ($S_{i,t} = \text{MC}_{i,t} / P_{i,t}$) and interpolating across gap dates. The prior market-cap cross-validation claim of $0.0000\%$ difference was mathematically circular and is **formally invalidated and retracted**.
-> 3. **Split Boundary Asymmetry:**  
->    Because `v2` was downloaded only for the period `2020-10-01` to `2022-10-23`, under the project's pre-registered chronological boundaries (`2013-05-05` to `2022-04-13`), `v2` contains **0 Train rows, 3,486 Val rows, and 25,618 Test rows** (88.0% of the `v2` file). `v2` cannot serve as a standalone replacement for the full panel without explicit splicing.
+> ### CRITICAL AUDIT FINDINGS & SUBMISSION HOLD
+> **THIS DOCUMENT IS NOT FOR SUBMISSION UNTIL J2 AND J3 ARE FORMALLY RESOLVED.**
+> 1. **No Independent Second Source (Upstream Feed Identity):**  
+>    Cross-source empirical testing (Audit I1) demonstrated that **96.07% of overlapping price observations match within 0.01%** (median APD = **0.000005%**). Date alignment testing proves zero-day lag; shifting dates by $\pm 1$ day increases median error from $0.000005\%$ to $> 3.0\%$. The external Yahoo Finance download is not an independent market feed, but originates from the exact same CryptoCompare (CCC) index feed that originally generated `dataset.csv`. v2 reflects the same underlying feed, is not independent, and is not used for modeling. All previous claims of cross-validation are formally retracted and null and void.
+> 2. **Market Cap Provenance & Retraction of MC Cross-Validation:**  
+>    Neither Yahoo Finance chart API nor Binance klines provided historical market capitalization. All `v2` market capitalization values were derived by computing circulating supply from `dataset.csv` ($S_{i,t} = \text{MC}_{i,t} / P_{i,t}$) and interpolating across gap dates. The prior market-cap cross-validation claim of $0.0000\%$ difference was mathematically circular and is **formally retracted**.
+> 3. **Split Boundary Asymmetry & Non-Trainability:**  
+>    Because `v2` was downloaded only for the period `2020-10-01` to `2022-10-23`, under the project's pre-registered chronological boundaries (`2013-05-05` to `2022-04-13`), `v2` contains **0 Train rows, 3,486 Val rows, and 25,618 Test rows** (88.0% of the `v2` file). `v2` cannot train any model under the pre-registered protocol.
 
 ---
 
@@ -33,18 +34,20 @@ strictly requires 7 consecutive, un-imputed daily market returns, these periodic
 - **Historic Market Events Were Blinded:** The historic cryptocurrency market liquidation event of May 19, 2021 had 0 valid evaluation targets between May 18 and June 7 due to isolated missing dates blocking forward windows.
 - **Statistical Power Collapsed:** The test set was reduced to 7,141 valid observations across only 11 fragmented runs, yielding an effective sample size (ESS) of just ~33 independent 7-day blocks.
 
-To address these dropouts, we downloaded external daily tapes covering `2020-10-01` to `2022-10-23`. However, forensic auditing revealed that this data does not constitute an independent source, but rather the same upstream feed that can heal the recording dropouts.
+To address these dropouts, external daily tapes covering `2020-10-01` to `2022-10-23` were acquired. However, empirical auditing demonstrated that this data is the same underlying feed, is not independent, and is not used for modeling.
 
 ---
 
 ## 2. Investigation of v1 Deficiencies
 
-### 2.1 The 80 Missing Grid Dates
+### 2.1 The 80 Missing Grid Dates (Code-Verified)
 Across the daily regime (`2013-05-05` to `2022-04-13`, 3,266 calendar days), exactly 80 dates have 0 raw observations in `dataset.csv` under canonical UTC parsing:
-- **2019:** 1 date
-- **2020:** 7 dates (3 in test partition)
-- **2021:** 43 dates (40 in test partition)
-- **2022:** 29 dates (29 in test partition)
+- **2019:** 1 date (`2019-10-12`, Validation partition)
+- **2020:** 8 dates (7 in Validation, 1 in Test: `2020-12-30`)
+- **2021:** 42 dates (all 42 in Test partition)
+- **2022:** 29 dates (all 29 in Test partition)
+- **Partition Total:** **0 Train dates, 8 Validation dates, 72 Test dates** (Total = 80 dates).
+- **Causal Origin:** The cause of these 80 missing dates is unrecorded in the repository and is unknown.
 
 ### 2.2 The 72 Test Split Dropouts (100% Panel-Wide)
 In the test split (`2020-12-10` to `2022-04-13`, 490 calendar days), 72 dates are missing. Every missing date in the test split is a **panel-wide dropout** where 0 out of 53 coins were recorded. There are **0 single-coin gaps** in the test split.
@@ -91,7 +94,7 @@ To test whether the external source represents an independent data feed, 30 rand
 | 25 | THORChain | 2021-05-04 | 16.845609 | 16.845610 | 1620086400 | 0.000006% |
 | 26 | FTX Token | 2020-11-17 | 3.843773 | 3.843773 | 1605571200 | 0.000008% |
 | 27 | Theta Network | 2021-09-05 | 8.222381 | 8.222381 | 1630800000 | 0.000004% |
-| 28 | Shiba Inu | 2021-03-29 | 0.000000 | 0.000000 | 1616976000 | 100.0% (sub-penny rounding) |
+| 28 | Shiba Inu | 2021-03-29 | 6e-08 | 0.000001 | 1616976000 | 100.0% (retracted 0.000000 claim: raw value is 6e-08; external is 1e-06 floor) |
 | 29 | USD Coin | 2021-02-20 | 0.999852 | 0.999852 | 1613779200 | 0.000007% |
 | 30 | OKB | 2021-07-15 | 11.062537 | 11.062537 | 1626307200 | 0.000002% |
 
@@ -151,13 +154,15 @@ In `v1`, Test spans `2020-12-10` to `2022-04-13` (490 dates) with 25,359 rows ou
 
 ---
 
-## 6. Split Boundaries: v1 vs. v2 Side by Side (I4)
+## 6. Split Boundaries: v1 vs. v2 Side by Side (I4 / J1 Reconciliation)
 
-| Split Partition | Baseline Protocol (`v1`) Date Range | Baseline Grid Dates | External Dataset (`v2`) Under Pre-Registered Boundaries | Standalone Naive Split on `v2` (Sensitivity Only) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Train (70%)** | `2013-05-05` to `2019-08-08` | 2,286 dates (31,348 rows) | **0 dates (0 rows)** | `2020-10-01` to `2021-10-27` (392 dates, 20,200 rows) |
-| **Val (15%)** | `2019-08-09` to `2020-12-09` | 490 dates (17,264 rows) | **70 dates (3,486 rows)** | `2021-10-28` to `2022-01-19` (84 dates, 4,452 rows) |
-| **Test (15%)** | `2020-12-10` to `2022-04-13` | 490 dates (25,359 rows) | **490 dates (25,618 rows)** | `2022-01-20` to `2022-04-13` (84 dates, 4,452 rows) |
+| Split Partition | Baseline Protocol (`v1`) Date Range | Baseline Grid Dates & Pre-Purge Rows | Baseline Post-Purge Rows | External Dataset (`v2`) Under Pre-Registered Boundaries | Standalone Naive Split on `v2` (Sensitivity Only) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Train (70%)** | `2013-05-05` to `2019-08-07` | 2,286 dates (28,139 rows) | **27,880 rows** (259 purged) | **0 dates (0 rows)** | `2020-10-01` to `2021-10-27` (392 dates, 20,200 rows) |
+| **Val (15%)** | `2019-08-08` to `2020-12-09` | 490 dates (20,473 rows) | **20,130 rows** (343 purged) | **70 dates (3,486 rows / 3,136 post-purge)** | `2021-10-28` to `2022-01-19` (84 dates, 4,452 rows) |
+| **Test (15%)** | `2020-12-10` to `2022-04-13` | 490 dates (25,359 rows) | **25,359 rows** (0 purged) | **490 dates (25,618 rows / 25,618 post-purge)** | `2022-01-20` to `2022-04-13` (84 dates, 4,452 rows) |
+
+*(Note on J1 / K2 Reconciliation: The previously drafted table contained figures of 31,348 and 17,264 which have no traceable mathematical or programmatic origin in any code or commit history; this discrepancy is formally classified as an unresolved clerical error in the earlier draft. The verified, code-generated ground truth is 28,139 Train / 20,473 Val / 25,359 Test pre-purge, and 27,880 Train / 20,130 Val / 25,359 Test post-purge).*
 
 **Primary Comparison Protocol:** All comparative claims are evaluated strictly under **v1's pre-registered split boundaries**. The naive standalone partition is reported strictly as a sensitivity result.
 
@@ -188,8 +193,8 @@ All tests in `tests/test_external_data.py` enforce strict quantitative invariant
 
 ---
 
-## 9. Conclusion & Recommendations
+## 9. Conclusion & Operational Governance
 
-1. **Role of `v2`:** `v2` successfully restores out-of-sample target continuity (from 7,141 to 25,120 valid strict targets) by resolving upstream transmission dropouts in the CryptoCompare feed.
-2. **Academic & Institutional Disclosure:** `v2` cannot be presented as an independent cross-validation dataset. It is an upstream gap-healed dataset.
-3. **Primary Recommendation:** Retain `dataset.csv` as `v1` baseline; utilize `v2` as a sensitivity/restoration benchmark to evaluate model robustness when test-period target dropouts are eliminated.
+1. **Role of `v2`:** `v2` reflects the same underlying CryptoCompare feed as `v1`, is not independent, and is strictly NOT used for modeling or training.
+2. **Academic & Institutional Disclosure:** `v2` cannot be presented as an independent cross-validation dataset. All prior cross-validation claims are formally retracted.
+3. **Primary Policy:** Retain and freeze `dataset.csv` as the sole `v1` modeling baseline. `v2` remains an auxiliary reference dataset only.

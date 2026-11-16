@@ -25,8 +25,15 @@ RAW_DATA_PATH: Path = RAW_DATA_DIR / "dataset.csv"
 EXTERNAL_DATA_DIR: Path = RAW_DATA_DIR / "external"
 EXTERNAL_MANIFEST_PATH: Path = EXTERNAL_DATA_DIR / "MANIFEST.csv"
 EXTERNAL_RAW_DATA_PATH: Path = EXTERNAL_DATA_DIR / "external_dataset_raw.csv"
+
+# Primary Frozen Baseline Dataset (v1) - AUTHORIZED MODELING INPUT
 CLEANED_DATA_PATH: Path = PROCESSED_DATA_DIR / "cleaned_crypto_data.parquet"
+MANIFEST_V1_PATH: Path = PROCESSED_DATA_DIR / "MANIFEST_v1.csv"
+
+# External Data Expansion (v2) - PROHIBITED FROM MODELING INPUTS (AUDIT / EVALUATION ONLY)
+USE_V2_IN_MODELING: bool = False
 CLEANED_DATA_V2_PATH: Path = PROCESSED_DATA_DIR / "cleaned_crypto_data_v2.parquet"
+
 FEATURED_DATA_PATH: Path = PROCESSED_DATA_DIR / "featured_crypto_data.parquet"
 GAP_LOG_PATH: Path = PROCESSED_DATA_DIR / "gap_log.csv"
 COIN_SEGMENTS_PATH: Path = PROCESSED_DATA_DIR / "coin_segments.csv"
@@ -70,6 +77,7 @@ CANONICAL_COLUMNS: List[str] = [
     "is_imputed",
     "is_gap_unfilled",
     "is_interpolated_mcap",
+    "is_quantized_price",
 ]
 
 PRICE_COLUMNS: List[str] = ["open", "high", "low", "close"]
@@ -90,7 +98,7 @@ VAL_SPLIT_RATIO: float = 0.15
 TEST_SPLIT_RATIO: float = 0.15
 
 # Canonical Chronological Split Boundaries (Fixed Daily Grid Dates)
-SPLIT_TRAIN_END_DATE: str = "2019-08-08"
+SPLIT_TRAIN_END_DATE: str = "2019-08-07"
 SPLIT_VAL_END_DATE: str = "2020-12-09"
 SPLIT_TEST_START_DATE: str = "2020-12-10"
 SPLIT_TEST_END_DATE: str = "2022-04-13"

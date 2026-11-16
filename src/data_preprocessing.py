@@ -299,6 +299,7 @@ def reindex_and_impute_daily_grid(
     panel_reindexed["is_imputed"] = panel_reindexed["is_imputed"].astype(bool)
     panel_reindexed["is_gap_unfilled"] = panel_reindexed["is_gap_unfilled"].astype(bool)
     panel_reindexed["is_interpolated_mcap"] = False
+    panel_reindexed["is_quantized_price"] = False
 
     # Log post-clean status report
     obs_cnt = panel_reindexed["is_observed"].sum()
@@ -660,6 +661,12 @@ def clean_dataset(
     else:
         df_final["is_interpolated_mcap"] = False
 
+    # Step 8: Mark price quantization floor rows (prices <= 1e-6)
+    valid_pos_prices = (df_final[PRICE_COLUMNS] > 0).any(axis=1)
+    df_final["is_quantized_price"] = (
+        valid_pos_prices & (df_final[PRICE_COLUMNS] <= 1e-6).any(axis=1)
+    )
+
     logger.info(
         "Option A Data Preprocessing Pipeline completed (%s). Final panel shape: %s with %d assets",
         source,
@@ -836,7 +843,7 @@ def split_by_fixed_boundaries(
 
     Guarantees that external v2 or any sub-panel is evaluated against identical
     out-of-sample partitions as the baseline v1 protocol:
-    - Train: date <= SPLIT_TRAIN_END_DATE ('2019-08-08')
+    - Train: date <= SPLIT_TRAIN_END_DATE ('2019-08-07')
     - Val:   SPLIT_TRAIN_END_DATE < date <= SPLIT_VAL_END_DATE ('2020-12-09')
     - Test:  date > SPLIT_VAL_END_DATE (>= '2020-12-10')
 

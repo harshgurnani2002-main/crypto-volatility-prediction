@@ -19,13 +19,17 @@ import pytest
 from src.config import (
     CLEANED_DATA_PATH,
     CLEANED_DATA_V2_PATH,
+    DOCS_DIR,
     EXTERNAL_DATA_DIR,
     EXTERNAL_MANIFEST_PATH,
+    MANIFEST_V1_PATH,
+    PROJECT_ROOT,
     RAW_DATA_PATH,
     SPLIT_TEST_END_DATE,
     SPLIT_TEST_START_DATE,
     SPLIT_TRAIN_END_DATE,
     SPLIT_VAL_END_DATE,
+    USE_V2_IN_MODELING,
 )
 from src.data_preprocessing import split_by_fixed_boundaries
 
@@ -205,3 +209,220 @@ def test_no_row_has_market_cap_from_unauthorized_source() -> None:
     assert (diffs < 1e-4).all(), (
         f"Found {sum(diffs >= 1e-4)} non-interpolated rows differing from dataset.csv market cap!"
     )
+
+
+def test_external_timestamp_unit_and_midnight_format() -> None:
+    """Verifies all external timestamps parse strictly to 00:00:00 UTC with no unit shift."""
+    import json
+    assert EXTERNAL_DATA_DIR.is_dir(), f"External data directory not found at {EXTERNAL_DATA_DIR}"
+    
+    total_checked = 0
+    for json_file in EXTERNAL_DATA_DIR.glob("*.json"):
+        with open(json_file, "r") as fp:
+            data = json.load(fp)
+        
+        if isinstance(data, dict) and "chart" in data:
+            timestamps = data["chart"]["result"][0].get("timestamp", [])
+            for ts in timestamps:
+                # Yahoo Finance format: Unix timestamp in seconds
+                assert 1_500_000_000 <= ts <= 2_000_000_000, f"Unexpected timestamp magnitude: {ts}"
+                assert ts % 86400 == 0, f"Timestamp {ts} in {json_file.name} is not UTC midnight!"
+                dt = pd.to_datetime(ts, unit="s", utc=True)
+                assert (dt.hour, dt.minute, dt.second, dt.microsecond) == (0, 0, 0, 0)
+                total_checked += 1
+        elif isinstance(data, list):
+            # Binance format: Unix timestamp in milliseconds
+            for item in data:
+                ts = item[0]
+                assert 1_500_000_000_000 <= ts <= 2_000_000_000_000, f"Unexpected ms timestamp: {ts}"
+                assert ts % 86_400_000 == 0, f"Timestamp {ts} in {json_file.name} is not UTC midnight!"
+                dt = pd.to_datetime(ts, unit="ms", utc=True)
+                assert (dt.hour, dt.minute, dt.second, dt.microsecond) == (0, 0, 0, 0)
+                total_checked += 1
+
+    assert total_checked == 39386, f"Expected 39,386 verified external timestamps, got {total_checked}"
+
+
+def test_v1_parquet_hash_matches_manifest_v1() -> None:
+    """Verifies that cleaned_crypto_data.parquet cryptographically matches MANIFEST_v1.csv."""
+    assert MANIFEST_V1_PATH.is_file(), f"Manifest not found at {MANIFEST_V1_PATH}"
+    assert CLEANED_DATA_PATH.is_file(), f"Cleaned v1 parquet not found at {CLEANED_DATA_PATH}"
+
+    manifest_df = pd.read_csv(MANIFEST_V1_PATH)
+    expected_hash = manifest_df["sha256"].iloc[0]
+    actual_hash = compute_sha256(CLEANED_DATA_PATH)
+    assert actual_hash == expected_hash, (
+        f"Cryptographic hash mismatch for v1 baseline parquet!\n"
+        f"Expected: {expected_hash}\n"
+        f"Actual:   {actual_hash}"
+    )
+
+
+def test_no_model_input_imports_v2() -> None:
+    """Asserts that no model training or feature engineering module imports or consumes v2 data."""
+    assert USE_V2_IN_MODELING is False, "CRITICAL: USE_V2_IN_MODELING must be False!"
+
+    src_dir = PROJECT_ROOT / "src"
+    modeling_files = [
+        src_dir / "feature_engineering.py",
+        src_dir / "model_trainer.py",
+        src_dir / "evaluator.py",
+    ]
+
+    forbidden_patterns = [
+        "cleaned_crypto_data_v2",
+        "CLEANED_DATA_V2_PATH",
+        "external_dataset_raw",
+        "dataset_v2",
+    ]
+
+    for py_file in modeling_files:
+        if py_file.is_file():
+            content = py_file.read_text(encoding="utf-8")
+            for pattern in forbidden_patterns:
+                assert pattern not in content, (
+                    f"CRITICAL VIOLATION: Modeling file {py_file.name} references forbidden v2 artifact: '{pattern}'"
+                )
+
+
+def test_k3_l1_missing_dates_table_matches_code() -> None:
+    """Verifies that the L1 missing dates table in Decision_Memo.md matches the code output (80 total, 72 test).
+    
+    Reads the table rows directly from docs/Decision_Memo.md, recounts them per year and partition,
+    and compares against the code-computed missing dates.
+    """
+    import re
+    from src.config import REGIME_CUTOFF_DATE, SPLIT_TRAIN_END_DATE, SPLIT_VAL_END_DATE
+
+    memo_path = DOCS_DIR / "Decision_Memo.md"
+    assert memo_path.is_file(), f"Decision memo not found at {memo_path}"
+    content = memo_path.read_text(encoding="utf-8")
+
+    # Parse table rows: | # | ISO Date | Year | Month | Partition |
+    table_rows = re.findall(
+        r"^\|\s*(\d+)\s*\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(\d{4})\s*\|\s*(\d{2})\s*\|\s*(\w+)\s*\|",
+        content,
+        re.M,
+    )
+    assert len(table_rows) > 0, "No missing date table rows found in Decision_Memo.md"
+
+    table_dates = [r[1] for r in table_rows]
+    table_years = [r[2] for r in table_rows]
+    table_parts = [r[4] for r in table_rows]
+
+    # Recount from the table
+    total_recounted = len(table_rows)
+    val_recounted = sum(1 for p in table_parts if p == "Val")
+    test_recounted = sum(1 for p in table_parts if p == "Test")
+    train_recounted = sum(1 for p in table_parts if p == "Train")
+
+    count_2019 = sum(1 for y in table_years if y == "2019")
+    count_2020 = sum(1 for y in table_years if y == "2020")
+    count_2021 = sum(1 for y in table_years if y == "2021")
+    count_2022 = sum(1 for y in table_years if y == "2022")
+
+    # Assert recounted counts match claimed totals: 80 total, 0 Train, 8 Val, 72 Test; 2019:1, 2020:8, 2021:42, 2022:29
+    assert total_recounted == 80, f"Table has {total_recounted} rows, expected 80"
+    assert train_recounted == 0, f"Table has {train_recounted} Train rows, expected 0"
+    assert val_recounted == 8, f"Table has {val_recounted} Val rows, expected 8"
+    assert test_recounted == 72, f"Table has {test_recounted} Test rows, expected 72"
+
+    assert count_2019 == 1, f"Table has {count_2019} 2019 rows, expected 1"
+    assert count_2020 == 8, f"Table has {count_2020} 2020 rows, expected 8"
+    assert count_2021 == 42, f"Table has {count_2021} 2021 rows, expected 42"
+    assert count_2022 == 29, f"Table has {count_2022} 2022 rows, expected 29"
+
+    # Compute ground truth from dataset.csv
+    raw_df = pd.read_csv(RAW_DATA_PATH)
+    raw_df["date_utc"] = (
+        pd.to_datetime(raw_df["date"], utc=True)
+        .dt.tz_localize(None)
+        .dt.strftime("%Y-%m-%d")
+    )
+    obs_dates = set(raw_df["date_utc"])
+
+    grid = pd.date_range("2013-05-05", REGIME_CUTOFF_DATE, freq="D")
+    grid_dates = [d.strftime("%Y-%m-%d") for d in grid]
+    code_missing_dates = sorted([d for d in grid_dates if d not in obs_dates])
+
+    # Assert exact date list match
+    assert table_dates == code_missing_dates, (
+        f"Table dates do not match code-computed missing dates. "
+        f"Mismatch count: {len(set(table_dates) ^ set(code_missing_dates))}"
+    )
+
+
+def test_missing_dates_do_not_fall_on_valid_target_dates() -> None:
+    """Verifies that no missing grid date falls on a day where G2 reported valid targets for that coin set."""
+    from src.config import CLEANED_DATA_PATH, REGIME_CUTOFF_DATE
+
+    raw_df = pd.read_csv(RAW_DATA_PATH)
+    raw_df["date_utc"] = (
+        pd.to_datetime(raw_df["date"], utc=True)
+        .dt.tz_localize(None)
+        .dt.strftime("%Y-%m-%d")
+    )
+    obs_dates = set(raw_df["date_utc"])
+    grid = pd.date_range("2013-05-05", REGIME_CUTOFF_DATE, freq="D")
+    grid_dates = [d.strftime("%Y-%m-%d") for d in grid]
+    missing_dates = set(d for d in grid_dates if d not in obs_dates)
+
+    df_clean = pd.read_parquet(CLEANED_DATA_PATH)
+    df_clean["date_str"] = df_clean["date"].astype(str)
+
+    # G2 window: May 14 to June 30, 2021
+    g2_window = df_clean[
+        (df_clean["date_str"] >= "2021-05-14")
+        & (df_clean["date_str"] <= "2021-06-30")
+        & df_clean["target"].notna()
+    ]
+    g2_valid_dates = set(g2_window["date_str"].unique())
+
+    # G2 explicitly identified valid targets on May 14-17 and June 8-30
+    assert "2021-06-08" in g2_valid_dates, "2021-06-08 must have valid targets as reported in G2"
+    assert "2021-05-14" in g2_valid_dates, "2021-05-14 must have valid targets as reported in G2"
+
+    overlap = missing_dates.intersection(g2_valid_dates)
+    assert len(overlap) == 0, f"Missing dates overlap with G2 valid target dates: {overlap}"
+
+    # General invariant: across the entire panel, no missing grid date can ever have a valid target
+    all_valid_dates = set(df_clean[df_clean["target"].notna()]["date_str"].unique())
+    panel_overlap = missing_dates.intersection(all_valid_dates)
+    assert len(panel_overlap) == 0, f"Missing dates overlap with valid targets: {panel_overlap}"
+
+
+def test_docs_free_of_unsupported_claims() -> None:
+    """Verifies that no file in docs/ contains unsupported phrases outside a retraction context."""
+    import re
+    assert DOCS_DIR.is_dir(), f"Docs directory not found at {DOCS_DIR}"
+
+    pattern = re.compile(
+        r"\b(heal|healed|healing|backfill|backfilled|backfilling|validates|independent source)\b",
+        re.IGNORECASE,
+    )
+
+    retraction_keywords = [
+        "retract",
+        "invalid",
+        "null and void",
+        "unsupported",
+        "not independent",
+        "never validates",
+        "not an independent",
+    ]
+
+    for md_file in DOCS_DIR.glob("*.md"):
+        content = md_file.read_text(encoding="utf-8")
+        for line_idx, line in enumerate(content.splitlines(), 1):
+            match = pattern.search(line)
+            if match:
+                matched_word = match.group(0).lower()
+                line_lower = line.lower()
+                is_retraction = any(kw in line_lower for kw in retraction_keywords)
+                assert is_retraction, (
+                    f"Unsupported claim found in {md_file.name}:{line_idx} matching '{matched_word}':\n"
+                    f"  Line: {line.strip()}"
+                )
+
+
+
