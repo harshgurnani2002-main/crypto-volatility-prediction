@@ -29,6 +29,8 @@ from src.config import (
     RAW_DATA_PATH,
     RAW_TO_CANONICAL_COLUMNS,
     REGIME_CUTOFF_DATE,
+    SPLIT_TRAIN_END_DATE,
+    SPLIT_VAL_END_DATE,
     TARGET_HORIZON_DAYS,
     TEST_SPLIT_RATIO,
     TRAIN_SPLIT_RATIO,
@@ -296,6 +298,7 @@ def reindex_and_impute_daily_grid(
     panel_reindexed["is_observed"] = panel_reindexed["is_observed"].astype(bool)
     panel_reindexed["is_imputed"] = panel_reindexed["is_imputed"].astype(bool)
     panel_reindexed["is_gap_unfilled"] = panel_reindexed["is_gap_unfilled"].astype(bool)
+    panel_reindexed["is_interpolated_mcap"] = False
 
     # Log post-clean status report
     obs_cnt = panel_reindexed["is_observed"].sum()
@@ -636,8 +639,26 @@ def clean_dataset(
     df_final = compute_turnover(df_final)
     df_final = compute_gap_spanning_sensitivity_target(df_final)
 
-    # Step 7: Assign data provenance tag
+    # Step 7: Assign data provenance tag and market cap interpolation status
     df_final["source"] = source
+    if source == "dataset_v2":
+        raw_base = pd.read_csv(RAW_DATA_PATH)
+        raw_base["date_str"] = pd.to_datetime(raw_base["date"], utc=True).dt.tz_localize(None).dt.strftime("%Y-%m-%d")
+        raw_obs_mask = (raw_base["date_str"] <= cutoff_date) & (raw_base["marketCap"] > 0)
+        raw_obs_set = set(
+            zip(
+                raw_base.loc[raw_obs_mask, "crypto_name"],
+                raw_base.loc[raw_obs_mask, "date_str"],
+            )
+        )
+        df_dates = df_final["date"].dt.strftime("%Y-%m-%d")
+        df_keys = list(zip(df_final["crypto_name"], df_dates))
+        df_final["is_interpolated_mcap"] = [
+            (k not in raw_obs_set) and pd.notna(mc)
+            for k, mc in zip(df_keys, df_final["market_cap"])
+        ]
+    else:
+        df_final["is_interpolated_mcap"] = False
 
     logger.info(
         "Option A Data Preprocessing Pipeline completed (%s). Final panel shape: %s with %d assets",
@@ -800,6 +821,60 @@ def split_chronologically(
     )
 
     # Apply 7-day boundary purge to eliminate target leakage across split boundaries
+    return purge_split_boundaries(
+        train_df, val_df, test_df, purge_window_days=purge_window_days
+    )
+
+
+def split_by_fixed_boundaries(
+    df: pd.DataFrame,
+    train_end_date: str = SPLIT_TRAIN_END_DATE,
+    val_end_date: str = SPLIT_VAL_END_DATE,
+    purge_window_days: int = TARGET_HORIZON_DAYS,
+) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Splits panel chronologically using canonical, pre-registered calendar dates.
+
+    Guarantees that external v2 or any sub-panel is evaluated against identical
+    out-of-sample partitions as the baseline v1 protocol:
+    - Train: date <= SPLIT_TRAIN_END_DATE ('2019-08-08')
+    - Val:   SPLIT_TRAIN_END_DATE < date <= SPLIT_VAL_END_DATE ('2020-12-09')
+    - Test:  date > SPLIT_VAL_END_DATE (>= '2020-12-10')
+
+    Args:
+        df: Cleaned panel DataFrame with 'date' column.
+        train_end_date: Final date for training split (inclusive).
+        val_end_date: Final date for validation split (inclusive).
+        purge_window_days: Forecast horizon in calendar days (default 7).
+
+    Returns:
+        Tuple of (train_df, val_df, test_df) post-purging.
+    """
+    if "date" not in df.columns:
+        raise ValueError("DataFrame must contain 'date' column for temporal splitting")
+
+    dt_train_end = pd.to_datetime(train_end_date)
+    dt_val_end = pd.to_datetime(val_end_date)
+
+    train_df = df[df["date"] <= dt_train_end].reset_index(drop=True)
+    val_df = df[(df["date"] > dt_train_end) & (df["date"] <= dt_val_end)].reset_index(drop=True)
+    test_df = df[df["date"] > dt_val_end].reset_index(drop=True)
+
+    logger.info(
+        "Fixed Boundary Chronological Split:\n"
+        "  - Train: %d rows (dates: %s to %s)\n"
+        "  - Val:   %d rows (dates: %s to %s)\n"
+        "  - Test:  %d rows (dates: %s to %s)",
+        len(train_df),
+        train_df["date"].min().strftime("%Y-%m-%d") if len(train_df) else "None",
+        train_df["date"].max().strftime("%Y-%m-%d") if len(train_df) else "None",
+        len(val_df),
+        val_df["date"].min().strftime("%Y-%m-%d") if len(val_df) else "None",
+        val_df["date"].max().strftime("%Y-%m-%d") if len(val_df) else "None",
+        len(test_df),
+        test_df["date"].min().strftime("%Y-%m-%d") if len(test_df) else "None",
+        test_df["date"].max().strftime("%Y-%m-%d") if len(test_df) else "None",
+    )
+
     return purge_split_boundaries(
         train_df, val_df, test_df, purge_window_days=purge_window_days
     )

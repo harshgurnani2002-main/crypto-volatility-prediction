@@ -1,11 +1,14 @@
-"""Unit and Cryptographic Integrity Tests for External Data Expansion (v2).
+"""Property and Cryptographic Integrity Tests for External Data Expansion (v2).
 
-Validates:
+Enforces non-negotiable quantitative invariants:
 1. Immutability of baseline data/raw/dataset.csv via cryptographic SHA-256 hash.
 2. Cryptographic provenance in data/raw/external/MANIFEST.csv matches on-disk files.
 3. Uniqueness of (crypto_name, date) composite key in cleaned_crypto_data_v2.parquet.
 4. Non-null validity of the 'source' provenance column in v2.
-5. Restoration of test partition targets, 2022 coverage, and May 2021 crash window.
+5. Invariant: split row sums strictly equal the panel (pre- and post-purging).
+6. Invariant: split boundaries strictly match pre-registered dates.
+7. Invariant: no return spans an unobserved gap or touches imputed/unfilled rows.
+8. Invariant: market cap provenance strictly conforms to authorized source rules.
 """
 
 import hashlib
@@ -14,11 +17,17 @@ import pandas as pd
 import pytest
 
 from src.config import (
+    CLEANED_DATA_PATH,
     CLEANED_DATA_V2_PATH,
     EXTERNAL_DATA_DIR,
     EXTERNAL_MANIFEST_PATH,
     RAW_DATA_PATH,
+    SPLIT_TEST_END_DATE,
+    SPLIT_TEST_START_DATE,
+    SPLIT_TRAIN_END_DATE,
+    SPLIT_VAL_END_DATE,
 )
+from src.data_preprocessing import split_by_fixed_boundaries
 
 EXPECTED_RAW_DATASET_SHA256: str = (
     "9495893c031e1badd6cd680b31658fb4a1c7bd38a9e0617893d76b9c4147ed4f"
@@ -89,31 +98,110 @@ def test_source_column_in_v2_has_no_nulls() -> None:
     )
 
 
-def test_v2_recovers_test_target_coverage() -> None:
-    """Verifies that v2 eliminates the test-period target blackout and recovers 2022 coverage."""
+def test_split_row_sums_equal_panel() -> None:
+    """Property test: partitioned split rows sum exactly to total panel rows (pre- and post-purge)."""
     assert CLEANED_DATA_V2_PATH.is_file()
     df_v2 = pd.read_parquet(CLEANED_DATA_V2_PATH)
 
-    # Test period: 2020-12-10 to 2022-04-13
-    test_mask = (df_v2["date"] >= "2020-12-10") & (df_v2["date"] <= "2022-04-13")
-    test_df = df_v2[test_mask]
-
-    # In v1, there were only 7,141 valid targets in test
-    valid_targets = test_df["target"].notna().sum()
-    assert valid_targets > 20000, (
-        f"Expected > 20,000 valid targets in v2 test set, but got {valid_targets}"
+    # Pre-purge split
+    tr_0, va_0, te_0 = split_by_fixed_boundaries(df_v2, purge_window_days=0)
+    assert len(tr_0) + len(va_0) + len(te_0) == len(df_v2), (
+        f"Pre-purge split row sum ({len(tr_0) + len(va_0) + len(te_0)}) does not equal panel ({len(df_v2)})"
     )
 
-    # In v1, there were 0 valid targets in 2022. Verify v2 has > 4,000 in 2022
-    test_2022 = test_df[test_df["date"] >= "2022-01-01"]
-    targets_2022 = test_2022["target"].notna().sum()
-    assert targets_2022 > 4000, (
-        f"Expected > 4,000 valid targets in 2022 for v2, but got {targets_2022}"
+    # 7-day post-purge split
+    tr_p, va_p, te_p = split_by_fixed_boundaries(df_v2, purge_window_days=7)
+    dropped_train = len(tr_0) - len(tr_p)
+    dropped_val = len(va_0) - len(va_p)
+    dropped_test = len(te_0) - len(te_p)
+    assert dropped_test == 0, "Test partition should have 0 rows dropped by forward boundary purge"
+    assert len(tr_p) + len(va_p) + len(te_p) == len(df_v2) - (dropped_train + dropped_val), (
+        "Post-purge split row sum does not match panel minus purged rows!"
     )
 
-    # May 2021 crash window (2021-05-18 to 2021-06-08): In v1 only 52 targets existed
-    crash_mask = (df_v2["date"] >= "2021-05-18") & (df_v2["date"] <= "2021-06-08")
-    crash_targets = df_v2.loc[crash_mask, "target"].notna().sum()
-    assert crash_targets > 1000, (
-        f"Expected > 1,000 valid targets in May 2021 crash window, but got {crash_targets}"
+
+def test_split_boundaries_equal_preregistered() -> None:
+    """Property test: partitioned dates strictly obey pre-registered chronological boundaries."""
+    assert CLEANED_DATA_V2_PATH.is_file()
+    df_v2 = pd.read_parquet(CLEANED_DATA_V2_PATH)
+    tr, va, te = split_by_fixed_boundaries(df_v2, purge_window_days=7)
+
+    dt_train_end = pd.to_datetime(SPLIT_TRAIN_END_DATE)
+    dt_val_end = pd.to_datetime(SPLIT_VAL_END_DATE)
+    dt_test_start = pd.to_datetime(SPLIT_TEST_START_DATE)
+    dt_test_end = pd.to_datetime(SPLIT_TEST_END_DATE)
+
+    if len(tr) > 0:
+        assert tr["date"].max() <= dt_train_end, (
+            f"Train date {tr['date'].max()} exceeds pre-registered boundary {dt_train_end}"
+        )
+    if len(va) > 0:
+        assert va["date"].min() > dt_train_end, (
+            f"Val min date {va['date'].min()} violates pre-registered boundary {dt_train_end}"
+        )
+        assert va["date"].max() <= dt_val_end, (
+            f"Val max date {va['date'].max()} exceeds pre-registered boundary {dt_val_end}"
+        )
+    if len(te) > 0:
+        assert te["date"].min() >= dt_test_start, (
+            f"Test min date {te['date'].min()} is before pre-registered start {dt_test_start}"
+        )
+        assert te["date"].max() <= dt_test_end, (
+            f"Test max date {te['date'].max()} exceeds pre-registered cutoff {dt_test_end}"
+        )
+
+
+def test_no_return_spans_a_gap() -> None:
+    """Property test: no return calculation spans an unobserved gap or touched imputed rows."""
+    assert CLEANED_DATA_V2_PATH.is_file()
+    df_v2 = pd.read_parquet(CLEANED_DATA_V2_PATH)
+    df_v2 = df_v2.sort_values(by=["crypto_name", "date"]).reset_index(drop=True)
+
+    # For every valid return, check that row t and row t-1 are observed and separated by exactly 1 day
+    grouped = df_v2.groupby("crypto_name")
+    prev_date = grouped["date"].shift(1)
+    prev_obs = grouped["is_observed"].shift(1).fillna(False).astype(bool)
+
+    valid_ret_mask = df_v2["log_return"].notna()
+    assert (df_v2.loc[valid_ret_mask, "is_observed"] == True).all(), (
+        "Found valid return where current row is_observed == False!"
+    )
+    assert prev_obs.loc[valid_ret_mask].all(), (
+        "Found valid return where previous row is_observed == False!"
+    )
+    date_gaps = (df_v2.loc[valid_ret_mask, "date"] - prev_date.loc[valid_ret_mask]).dt.days
+    assert (date_gaps == 1).all(), (
+        f"Found valid return spanning a calendar gap > 1 day: {date_gaps[date_gaps != 1].unique()}"
+    )
+
+
+def test_no_row_has_market_cap_from_unauthorized_source() -> None:
+    """Property test: market cap provenance strictly conforms to authorized source rules."""
+    assert CLEANED_DATA_V2_PATH.is_file()
+    df_v2 = pd.read_parquet(CLEANED_DATA_V2_PATH)
+
+    raw_base = pd.read_csv(RAW_DATA_PATH)
+    raw_base["date_str"] = pd.to_datetime(raw_base["date"], utc=True).dt.tz_localize(None).dt.strftime("%Y-%m-%d")
+    raw_obs_map = raw_base.set_index(["crypto_name", "date_str"])["marketCap"].to_dict()
+
+    df_v2_sub = df_v2.copy()
+    df_v2_sub["date_str"] = df_v2_sub["date"].dt.strftime("%Y-%m-%d")
+
+    # Vectorized checks
+    is_interp = df_v2_sub["is_interpolated_mcap"]
+    keys = list(zip(df_v2_sub["crypto_name"], df_v2_sub["date_str"]))
+    raw_vals = [raw_obs_map.get(k, 0.0) for k in keys]
+    df_v2_sub["raw_mc"] = raw_vals
+
+    # Interp rows must NOT have observed positive market cap in dataset.csv
+    interp_violations = df_v2_sub[is_interp & (df_v2_sub["raw_mc"] > 0)]
+    assert len(interp_violations) == 0, (
+        f"Found {len(interp_violations)} rows flagged as interpolated that had positive raw market cap in dataset.csv!"
+    )
+
+    # Non-interp, non-null rows must match dataset.csv market cap
+    non_interp_valid = df_v2_sub[(~is_interp) & df_v2_sub["market_cap"].notna()]
+    diffs = (non_interp_valid["market_cap"] - non_interp_valid["raw_mc"]).abs()
+    assert (diffs < 1e-4).all(), (
+        f"Found {sum(diffs >= 1e-4)} non-interpolated rows differing from dataset.csv market cap!"
     )

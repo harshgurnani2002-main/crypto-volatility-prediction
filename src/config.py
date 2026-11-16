@@ -69,6 +69,7 @@ CANONICAL_COLUMNS: List[str] = [
     "is_observed",
     "is_imputed",
     "is_gap_unfilled",
+    "is_interpolated_mcap",
 ]
 
 PRICE_COLUMNS: List[str] = ["open", "high", "low", "close"]
@@ -87,6 +88,12 @@ MAX_CALENDAR_FILL_DAYS: int = 3
 TRAIN_SPLIT_RATIO: float = 0.70
 VAL_SPLIT_RATIO: float = 0.15
 TEST_SPLIT_RATIO: float = 0.15
+
+# Canonical Chronological Split Boundaries (Fixed Daily Grid Dates)
+SPLIT_TRAIN_END_DATE: str = "2019-08-08"
+SPLIT_VAL_END_DATE: str = "2020-12-09"
+SPLIT_TEST_START_DATE: str = "2020-12-10"
+SPLIT_TEST_END_DATE: str = "2022-04-13"
 
 # -------------------------------------------------------------------------
 # QUANTITATIVE HORIZONS & WINDOW SIZES
