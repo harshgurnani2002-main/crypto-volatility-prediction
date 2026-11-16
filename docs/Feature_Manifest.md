@@ -22,18 +22,19 @@
 
 ---
 
-## Segment Definition (P1)
+## Segment Definition (P1 / R1)
 
-A new **segment** starts per coin when:
+A new **segment** starts per coin when valid trading observation resumes following
+a break episode (`is_gap_unfilled == True` run or calendar gap > 3 days). A run of
+consecutive unfilled gap days constitutes a single break episode.
 
-1. `is_gap_unfilled == True` (current row is a >3-calendar-day gap), **OR**
-2. The calendar gap from the previous grid row exceeds `MAX_CALENDAR_FILL_DAYS` (3 days)
-
-All rolling and lag operations are bounded by `(crypto_name, segment_id)`.  
+All rolling and lag operations are bounded strictly by `(crypto_name, segment_id)`.  
 No feature can read a value from a different coin or a different segment.
 
-Coins with multiple segments: **Avalanche** (67 segments), **Maker** (273 segments).  
-All other 46 primary coins: 1 segment each.
+Coins with multiple segments:
+- **Avalanche**: **2 segments** (segment 0: 2020-07-13 to 2020-07-17; segment 1: 2020-09-22 to 2022-04-13).
+- **Maker**: **3 segments** (segment 0: 2017-01-29 to 2017-02-03; segment 1: 2017-08-27 to 2017-09-12; segment 2: 2017-11-20 to 2022-04-13).
+- **All other 46 primary coins**: **1 segment each** (segment 0).
 
 ---
 
@@ -230,9 +231,21 @@ Feature names: `{col}_lag{k}` for `k ∈ {1, 3, 7, 14}`.
 
 ---
 
-## Leakage Test Summary (P6)
+## Leakage Test Summary & Retraction Notice (P6 Retracted / R3 Verified)
 
-All 13 tests in `tests/test_features.py` pass:
+> [!CAUTION]
+> **P6 Retraction Notice**: The original Prompt P claim that leakage protection was verified
+> under `test_future_perturbation_does_not_alter_past_features` was false. That earlier test
+> cut at `2021-06-01` where `rv_7` on `2021-06-02` was already `NaN`, and did not recompute
+> `log_return` inside `build_features` from prices. Consequently, a mutation check adding
+> `.shift(-1)` to `rv_7` passed undetected.
+
+### R3 Zero-Tolerance Leakage Guard (Verified)
+Under R2 and R3:
+1. `log_return` is recomputed inside `build_features` directly from observation-masked prices (`price_obs_close`).
+2. Cutoff date is established at `CUT = 2021-04-20`, where `rv_7` is non-NaN across 45 primary coins.
+3. Prices after CUT are perturbed by $999\times$. All 27 feature columns at or before CUT are asserted unchanged with **strict zero tolerance** (`(o == p) | (both NaN)`).
+4. **Mutation Check**: When `.shift(-1)` is applied to `rv_7`, `test_future_perturbation_does_not_alter_past_features` fails on 45 rows (AssertionError, exit code 1). When reverted, the test passes with zero tolerance.
 
 | Test | What it checks |
 |---|---|
@@ -242,10 +255,22 @@ All 13 tests in `tests/test_features.py` pass:
 | `test_calendar_features_never_nan` | `dow_*`, `month_*` are always non-NaN |
 | `test_split_labels_cover_all_rows` | Every row has a valid split label |
 | `test_splits_match_date_boundaries` | Train max = 2019-08-07; val min = 2019-08-08; val max = 2020-12-09 |
-| `test_future_perturbation_does_not_alter_past_features` | 999× price change after cut date → features before cut unchanged |
-| `test_segment_isolation` | Perturbing segment 0 of Avalanche → segments 1+ unchanged |
+| `test_segment_counts_avalanche_and_maker` | Avalanche has 2 segments, Maker has 3 segments (R1) |
+| `test_future_perturbation_does_not_alter_past_features` | Zero-tolerance assertion on 2021-04-20 cutoff (R3) |
+| `test_segment_isolation` | Perturbing segment 0 of Avalanche leaves segment 1 unchanged |
 | `test_range_features_nan_on_imputed_rows` | Parkinson, GK, ATR, NATR all NaN on is_imputed rows |
 | `test_volume_features_nan_on_imputed_rows` | `vol_zscore_20` and `turnover` NaN on is_imputed rows |
-| `test_target_perturbation_does_not_alter_features` | Changing target on future rows → features on past rows unchanged |
+| `test_target_perturbation_does_not_alter_features` | Changing target on future rows leaves past features unchanged |
 | `test_warmup_positions_are_nan_not_zero` | First row of every new segment has NaN `rv_7` |
 | `test_lags_do_not_cross_segments` | All `*_lag1` columns are NaN on segment-transition rows |
+
+---
+
+## Headline Evaluation Protocol: Option A (Status Quo)
+
+Headline model evaluation strictly adopts **Option A**:
+- **Population**: Evaluable test rows only (all 27 primary features and strict 7-day target non-NaN).
+- **Evaluable Sample Size**: **3,045 rows** (out of 22,909 test rows, or **13.29%** of the test split).
+- **Time Window**: Spans **December 2020 through July 2021** (active in Dec 2020, Jan 2021, Feb 2021, Apr 2021, Jun 2021, Jul 2021; March and May 2021 have 0 evaluable rows).
+- **Coverage Limitation**: **August 2021 to April 2022 (9 consecutive months) has exactly ZERO evaluable rows** under current strict rules due to recurring panel-wide dropouts.
+- **Artifact**: Exported as `data/processed/evaluable_test_primary.csv`.

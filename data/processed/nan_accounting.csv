@@ -4,7 +4,7 @@ rv_14,train,26210,25504,706,2.69
 rv_30,train,26210,25109,1101,4.2
 parkinson_14,train,26210,25536,674,2.57
 garman_klass_14,train,26210,25536,674,2.57
-atr_14,train,26210,25931,279,1.06
+atr_14,train,26210,26203,7,0.03
 natr_14,train,26210,25931,279,1.06
 bb_width_20,train,26210,25399,811,3.09
 bb_pct_20,train,26210,25399,811,3.09
@@ -12,12 +12,12 @@ semi_vol_14,train,26210,25469,741,2.83
 vol_zscore_20,train,26210,24827,1383,5.28
 log_return_lag1,train,26210,25858,352,1.34
 log_return_lag3,train,26210,25788,422,1.61
-log_return_lag7,train,26210,25643,567,2.16
-log_return_lag14,train,26210,25400,810,3.09
+log_return_lag7,train,26210,25649,561,2.14
+log_return_lag14,train,26210,25413,797,3.04
 garman_klass_14_lag1,train,26210,25505,705,2.69
-garman_klass_14_lag3,train,26210,25436,774,2.95
-garman_klass_14_lag7,train,26210,25303,907,3.46
-garman_klass_14_lag14,train,26210,25079,1131,4.32
+garman_klass_14_lag3,train,26210,25438,772,2.95
+garman_klass_14_lag7,train,26210,25308,902,3.44
+garman_klass_14_lag14,train,26210,25084,1126,4.3
 turnover_lag1,train,26210,24556,1654,6.31
 turnover_lag3,train,26210,24500,1710,6.52
 turnover_lag7,train,26210,24388,1822,6.95
@@ -31,7 +31,7 @@ rv_14,val,18531,18236,295,1.59
 rv_30,val,18531,18200,331,1.79
 parkinson_14,val,18531,18046,485,2.62
 garman_klass_14,val,18531,18046,485,2.62
-atr_14,val,18531,18151,380,2.05
+atr_14,val,18531,18217,314,1.69
 natr_14,val,18531,18151,380,2.05
 bb_width_20,val,18531,18314,217,1.17
 bb_pct_20,val,18531,18005,526,2.84
@@ -39,8 +39,8 @@ semi_vol_14,val,18531,18210,321,1.73
 vol_zscore_20,val,18531,18005,526,2.84
 log_return_lag1,val,18531,17823,708,3.82
 log_return_lag3,val,18531,17805,726,3.92
-log_return_lag7,val,18531,17767,764,4.12
-log_return_lag14,val,18531,17783,748,4.04
+log_return_lag7,val,18531,17768,763,4.12
+log_return_lag14,val,18531,17784,747,4.03
 garman_klass_14_lag1,val,18531,18346,185,1.0
 garman_klass_14_lag3,val,18531,18325,206,1.11
 garman_klass_14_lag7,val,18531,18279,252,1.36
