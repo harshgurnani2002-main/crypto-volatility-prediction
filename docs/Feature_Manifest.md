@@ -283,5 +283,59 @@ Headline model evaluation strictly adopts **Option A**:
   - `2021-03`: 0 rows (dropouts/unfilled gaps)
   - `2021-05`: 0 rows (May 2021 panel disruption)
   - `2021-08` through `2022-04`: **9 consecutive months with exactly ZERO evaluable rows** under current strict rules due to recurring panel-wide dropouts.
-- **Active Coins**: 47 of 48 primary coins have non-zero evaluable test rows (predominantly 68 rows each; Casper has 14, Flow has 44, Internet Computer has 15). Only **Toncoin** has 0 evaluable rows (first listed 2021-08-26, within the zero-evaluable window).
+- **Evaluable Rows by Primary Coin (sum = 3,045 across 48 primary coins)**:
+
+| Primary Coin | Evaluable Rows |
+|---|---|
+| Aave | 68 |
+| Algorand | 68 |
+| Avalanche | 68 |
+| BNB | 68 |
+| Basic Attention Token | 68 |
+| Bitcoin | 68 |
+| Bitcoin Cash | 68 |
+| Cardano | 67 |
+| Casper | 14 |
+| Chainlink | 68 |
+| Chiliz | 68 |
+| Cosmos | 68 |
+| Cronos | 68 |
+| Decentraland | 67 |
+| Dogecoin | 68 |
+| EOS | 68 |
+| Elrond | 67 |
+| Ethereum | 68 |
+| Ethereum Classic | 66 |
+| FTX Token | 68 |
+| Filecoin | 68 |
+| Flow | 44 |
+| Hedera | 68 |
+| Huobi Token | 67 |
+| Internet Computer | 15 |
+| Litecoin | 66 |
+| Maker | 68 |
+| Monero | 63 |
+| NEAR Protocol | 68 |
+| OKB | 68 |
+| Polkadot | 68 |
+| Polygon | 67 |
+| Quant | 68 |
+| Ravencoin | 65 |
+| Solana | 68 |
+| Stellar | 65 |
+| THORChain | 68 |
+| TRON | 68 |
+| Terra Classic | 68 |
+| Tezos | 68 |
+| The Sandbox | 68 |
+| Theta Network | 68 |
+| Toncoin | 0 |
+| UNUS SED LEO | 68 |
+| Uniswap | 68 |
+| VeChain | 68 |
+| Wrapped Bitcoin | 68 |
+| XRP | 68 |
+| **Total** | **3,045** |
+
+*Zero-row coins explicitly*: **Toncoin** has exactly **0 evaluable rows** (first listed on 2021-08-26, within the zero-evaluable dropout window).
 - **Artifact & Schema (S3)**: Exported as `data/processed/evaluable_test_primary.csv` with exactly **49 columns** (the 48 columns from `features_primary.parquet` plus `all_evaluable`). The previous 50-column figure in commit `73f47b7` reflected an auxiliary grouping column (`ym`) that was cleanly removed in R4.
