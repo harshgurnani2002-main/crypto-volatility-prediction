@@ -1,0 +1,5 @@
+file_name,sha256,size_bytes,object_class,description
+feature_scaler.joblib,1dbdaa4f3a2764299e9d676c7c92e6bf3de86bed97cff196f2ff7f72a40d37aa,1583,sklearn.preprocessing.RobustScaler,RobustScaler fitted on training split (23249 clean observations)
+ridge_model.joblib,751190e287d8013115d171ab384227b3058dba33f346ce167667ad3286a4b96b,769,sklearn.linear_model.Ridge,Ridge regression baseline model (alpha=100.0)
+hgb_model.joblib,399d06ed5435a91106c51a39c5cebc7fc9f641cc3cbdadbf4afc7ca505da25dc,236062,sklearn.ensemble.HistGradientBoostingRegressor,HistGradientBoostingRegressor baseline model (100 trees)
+predictions_test_primary.csv,c8878ff791b0dee233d70200f68a6455bd796d9f26ac98874ef2c6fcdee71d69,402257,pandas.DataFrame,Out-of-sample test predictions on 3045 evaluable primary coin rows
