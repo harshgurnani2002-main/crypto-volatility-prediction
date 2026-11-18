@@ -162,3 +162,25 @@ def test_y1_evaluable_subset_bias_matches_docs() -> None:
     assert "1.2721" in doc_text
     assert "2.3864" in doc_text
     assert "2.2394" in doc_text
+
+
+def test_y1_direction_statements_match_computed_differences() -> None:
+    """Z6: Asserts that target median and rv_7 mean are higher in evaluable than all-target-valid, while 90th percentile is lower."""
+    from pathlib import Path
+    features_df = pd.read_parquet(FEATURES_PRIMARY_PATH)
+    test_primary = features_df[features_df["split"] == "test"]
+    all_tgt = test_primary[test_primary["target"].notna()]
+    eval_df = pd.read_csv("data/processed/evaluable_test_primary.csv")
+
+    diff_med = eval_df["target"].median() - all_tgt["target"].median()
+    diff_mean_rv7 = eval_df["rv_7"].mean() - all_tgt["rv_7"].dropna().mean()
+    diff_q90 = eval_df["target"].quantile(0.90) - all_tgt["target"].quantile(0.90)
+
+    assert diff_med > 0, f"Expected evaluable target median to be higher, got diff={diff_med}"
+    assert diff_mean_rv7 > 0, f"Expected evaluable rv_7 mean to be higher, got diff={diff_mean_rv7}"
+    assert diff_q90 < 0, f"Expected evaluable target 90th percentile to be lower, got diff={diff_q90}"
+
+    # Verify docs contain exact direction wording
+    doc_text = Path("docs/Model_Results.md").read_text()
+    assert "median and mean are higher" in doc_text
+    assert "90th percentile is lower" in doc_text

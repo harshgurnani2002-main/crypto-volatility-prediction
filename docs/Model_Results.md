@@ -2,8 +2,8 @@
 
 > [!IMPORTANT]
 > **Evaluation Scope & Constraints**:
-> - **Option A Protocol**: Evaluation is strictly performed on the **3,045 evaluable test rows** (where all 27 primary features and strict 7-day target are non-NaN).
-> - **Coverage Boundary & Exclusions**: **Results apply strictly to 68 evaluable dates, 48 primary coins, and 6 calendar months** (December 2020 through July 2021). The evaluable test subset **excludes May 2021** (due to panel dropouts around the May 19 crash) and **excludes August 2021 to April 2022** (9 consecutive calendar months with zero evaluable rows due to recurring panel-wide dropouts). No rows in 2022 are evaluable.
+> - **Option A Protocol**: Headline evaluation is strictly performed on the **3,045 evaluable test rows** (where all 27 primary features and strict 7-day target are non-NaN).
+> - **Coverage Boundary & Exclusions**: **Results apply strictly to 68 evaluable dates, 48 primary coins, and 6 calendar months** (December 2020 through July 2021). The headline evaluable test subset **excludes May 2021** and **excludes August 2021 to April 2022** (9 consecutive calendar months with zero evaluable rows). No rows in 2022 are evaluable.
 > - **Provenance Baseline Commit**: `6f2f587e0775efa1910aeb429acc8516a04bea5d` (recorded in `data/processed/MANIFEST_features.csv`).
 
 ---
@@ -24,43 +24,47 @@ All models are trained and evaluated strictly on the **primary coin group** (48 
 
 ---
 
-## 2. Evaluable Subset Bias (Y1)
+## 2. Evaluable Subset Bias (Y1, Z1)
 
-To evaluate whether conditioning on feature completeness introduces selection bias, we compare the **3,045 evaluable rows** against the full test population of rows with a valid strict target (**6,436 primary test rows** across 141 dates):
+To evaluate differences between the complete test target population and the evaluable subset, we compare the **3,045 evaluable rows** against the **6,436 primary test rows with a valid strict target** across 141 dates:
 
 ### Volatility Distribution Comparison
 
-| Population | Sample Rows | Unique Dates | Target Median | Target 90th Pct | rv_7 Mean |
+| Population | Sample Rows | Unique Dates | Target Median | Target 90th Pct | `rv_7` Mean |
 |---|---|---|---|---|---|
 | **All Target-Valid Rows** | 6,436 | 141 | 1.1949 | 2.3864 | 1.3202 |
 | **Evaluable Rows (Option A)** | 3,045 | 68 | 1.2721 | 2.2394 | 1.3451 |
 | **Difference (Evaluable − Full)** | -3,391 | -73 | **+0.0772** (+6.5%) | **-0.1470** (-6.2%) | **+0.0248** (+1.9%) |
 
-- **Volatility Profile Assessment:** The evaluable rows exhibit slightly **higher median volatility** (+6.5% target median, +1.9% `rv_7` mean) compared to the full target-valid population. However, at the extreme right tail (90th percentile), evaluable rows show **lower volatility** (2.2394 vs 2.3864). This compression occurs because acute crash windows—most notably the historic May 2021 market crash—suffered upstream scraping dropouts that broke feature lag continuity, excluding the most extreme panic spikes from the evaluable set.
+- **Direction of Differences:** Across the evaluable rows compared to all target-valid test rows, the **median and mean are higher**, while the **90th percentile is lower**:
+  - Target median is higher by +0.0772 (+6.5%).
+  - `rv_7` mean is higher by +0.0248 (+1.9%).
+  - Target 90th percentile is lower by -0.1470 (-6.2%).
+- **Hypothesis on Tail Compression:** The lower 90th percentile in the evaluable rows may reflect the absence of high-volatility crash periods (such as May 2021) from the evaluable set, but this remains an unverified hypothesis regarding upstream scraping patterns.
 
-### Monthly Representation & Dropout Skew
+### Monthly Representation & Headline Population Status
 
-| Calendar Month | All Target-Valid Rows | All Target-Valid Share | Evaluable Rows | Evaluable Share | Share Difference |
-|---|---|---|---|---|---|
-| **2020-12** | 572 | 8.89% | 484 | 15.89% | +7.01% |
-| **2021-01** | 485 | 7.54% | 44 | 1.44% | -6.09% |
-| **2021-02** | 1,080 | 16.78% | 652 | 21.41% | +4.63% |
-| **2021-03** | 585 | 9.09% | 0 | 0.00% | -9.09% |
-| **2021-04** | 1,305 | 20.28% | 1,161 | 38.13% | +17.85% |
-| **2021-05** | 188 | 2.92% | 0 | 0.00% | -2.92% |
-| **2021-06** | 1,081 | 16.80% | 610 | 20.03% | +3.24% |
-| **2021-07** | 188 | 2.92% | 94 | 3.09% | +0.17% |
-| **2021-08** | 616 | 9.57% | 0 | 0.00% | -9.57% |
-| **2021-10** | 96 | 1.49% | 0 | 0.00% | -1.49% |
-| **2021-11** | 192 | 2.98% | 0 | 0.00% | -2.98% |
-| **2021-12** | 48 | 0.75% | 0 | 0.00% | -0.75% |
-| **Total** | **6,436** | **100.0%** | **3,045** | **100.0%** | — |
+| Calendar Month | All Target-Valid Rows | All Target-Valid Share | Evaluable Rows | Evaluable Share | Share Difference | In Headline Evaluable Population? |
+|---|---|---|---|---|---|---|
+| **2020-12** | 572 | 8.89% | 484 | 15.89% | +7.01% | **Yes** |
+| **2021-01** | 485 | 7.54% | 44 | 1.44% | -6.09% | **Yes** |
+| **2021-02** | 1,080 | 16.78% | 652 | 21.41% | +4.63% | **Yes** |
+| **2021-03** | 585 | 9.09% | 0 | 0.00% | -9.09% | **No** |
+| **2021-04** | 1,305 | 20.28% | 1,161 | 38.13% | +17.85% | **Yes** |
+| **2021-05** | 188 | 2.92% | 0 | 0.00% | -2.92% | **No** |
+| **2021-06** | 1,081 | 16.80% | 610 | 20.03% | +3.24% | **Yes** |
+| **2021-07** | 188 | 2.92% | 94 | 3.09% | +0.17% | **Yes** |
+| **2021-08** | 616 | 9.57% | 0 | 0.00% | -9.57% | **No** |
+| **2021-10** | 96 | 1.49% | 0 | 0.00% | -1.49% | **No** |
+| **2021-11** | 192 | 2.98% | 0 | 0.00% | -2.98% | **No** |
+| **2021-12** | 48 | 0.75% | 0 | 0.00% | -0.75% | **No** |
+| **Total** | **6,436** | **100.0%** | **3,045** | **100.0%** | — | — |
 
 ---
 
-## 3. Run Count History & Definitions (X4, Y3)
+## 3. Run Count History & Definitions (X4, Y3, Z3)
 
-Prior reports have referenced 9, 11, and 22 run counts. These numbers reflect distinct populations and definitions:
+The run counts reported in prior documents use different definitions and populations:
 
 | Run Count | Population | Definition | Introduction Commit | Code Producing Count |
 |---|---|---|---|---|
@@ -68,7 +72,7 @@ Prior reports have referenced 9, 11, and 22 run counts. These numbers reflect di
 | **11 runs** | Raw Test Split with Valid Strict Target (`target.notna()`, 7,141 rows, 141 dates across 53 coins) | Maximal sequences of consecutive calendar dates where at least one coin had a valid strict 7-day forward return window, without requiring non-NaN features. | `0d87265` (Data Audit) | `(pd.Series(sorted(test_df[test_df['target'].notna()]['date'].unique())).diff() != pd.Timedelta(days=1)).cumsum().nunique()` |
 | **22 runs** | Full 490-Calendar-Day Test Partition (`2020-12-10` to `2022-04-13`) | Alternating contiguous calendar blocks of valid strict target dates (11 runs) interleaved with invalid/dropout periods (11 runs). | `0d87265` / `be87018` | `s = pd.Series([d in valid_dates for d in test_dates]); (s != s.shift()).cumsum().nunique()` |
 
-*Note: The 22-run and 9-run counts do not reconcile to each other; they measure different concepts on different populations.*
+*These counts reflect distinct subsets and grouping criteria rather than discrepancies in a single metric.*
 
 ### Breakdown of the 9 Evaluable Test Runs
 
@@ -106,7 +110,7 @@ Prior reports have referenced 9, 11, and 22 run counts. These numbers reflect di
 
 ---
 
-## 5. Performance Metrics & Level Decomposition (M4, X3, X5, Y4)
+## 5. Performance Metrics & Level Decomposition (M4, X3, X5, Y4, Z4)
 
 ### Validation Split (12,314 rows)
 
@@ -132,9 +136,9 @@ Prior reports have referenced 9, 11, and 22 run counts. These numbers reflect di
 > **Identical Test MAE Resolution (X2)**:
 > Although both Ridge and HistGradientBoosting round to MAE = 0.5067 at 4 decimal places, their predictions are not identical. Unrounded values are Ridge MAE = 0.50665205 and HGB MAE = 0.50666349. Across all 3,045 test rows, 100% of prediction pairs differ by $> 10^{-9}$ (Pearson correlation $r = 0.8069$, maximum absolute difference = 1.5537). The identical 4-decimal MAE is purely a rounding coincidence.
 
-### Level & Bias Decomposition (Y4)
+### Level & Bias Decomposition (Y4, Z4)
 
-Decomposing Mean Squared Error into squared bias and error variance ($\text{MSE} = \text{Bias}^2 + \text{Var}(e)$):
+Decomposing Mean Squared Error into squared mean error and error variance ($\text{MSE} = \text{Bias}^2 + \text{Var}(e)$):
 
 | Model | Raw RMSE | Mean Error (Bias) | Bias-Corrected RMSE | Error Variance | Total MSE Gap vs Constant | Gap Explained by Bias | Gap Explained by Variance |
 |---|---|---|---|---|---|---|---|
@@ -142,11 +146,11 @@ Decomposing Mean Squared Error into squared bias and error variance ($\text{MSE}
 | **Ridge Regression** | 0.7662 | -0.1985 | 0.7400 | 0.5477 | 0.2686 | **83.39%** (0.2240) | **16.61%** (0.0446) |
 | **HistGradientBoosting** | 0.7566 | -0.1891 | 0.7326 | 0.5367 | 0.2832 | **80.36%** (0.2276) | **19.64%** (0.0556) |
 
-- **Decomposition Finding:** Over **80% of the predictive gain over the Constant baseline** arises from level adjustment (reducing bias caused by the training target median underestimating post-2020 volatility regimes), while **16% to 20%** represents pure variance reduction from cross-sectional and conditional feature conditioning.
+- **Decomposition Finding:** The test-period mean error accounts for most of the MSE gap versus constant (80.4% to 83.4% of total MSE reduction), while variance reduction accounts for the remaining 16.6% to 19.6%.
 
 ---
 
-## 6. Uncertainty & Block Bootstrap Analysis (M5, X6, Y2)
+## 6. Uncertainty & Block Bootstrap Analysis (M5, X6)
 
 ### 95% Confidence Intervals for Estimators
 
@@ -167,40 +171,61 @@ Decomposing Mean Squared Error into squared bias and error variance ($\text{MSE}
 
 | Contrast | Metric | Point Estimate | Run-Based 95% CI | Month-Based 95% CI | Detection Verdict |
 |---|---|---|---|---|---|
-| **Ridge − Persistence** | $\Delta$ RMSE | -0.2217 | **[-0.3580, -0.1380]** | **[-0.3283, -0.1271]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| | $\Delta$ MAE | -0.1998 | **[-0.3246, -0.1186]** | **[-0.3243, -0.1142]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| **Ridge − Constant** | $\Delta$ RMSE | -0.1588 | **[-0.2134, -0.0986]** | **[-0.2106, -0.1102]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| | $\Delta$ MAE | -0.1201 | **[-0.1849, -0.0408]** | **[-0.1660, -0.0659]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| **HGB − Persistence** | $\Delta$ RMSE | -0.2313 | **[-0.3502, -0.1468]** | **[-0.3249, -0.1260]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| | $\Delta$ MAE | -0.1998 | **[-0.2999, -0.1221]** | **[-0.3029, -0.1080]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| **HGB − Constant** | $\Delta$ RMSE | -0.1684 | **[-0.2280, -0.0856]** | **[-0.2321, -0.0896]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| | $\Delta$ MAE | -0.1201 | **[-0.1983, -0.0133]** | **[-0.1835, -0.0291]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| **Ridge − LR(`rv_7`)** | $\Delta$ RMSE | -0.0496 | **[-0.0918, -0.0213]** | **[-0.0995, -0.0179]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| | $\Delta$ MAE | -0.0494 | **[-0.0985, -0.0158]** | **[-0.1103, -0.0144]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| **HGB − LR(`rv_7`)** | $\Delta$ RMSE | -0.0593 | **[-0.0843, -0.0375]** | **[-0.0878, -0.0275]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| | $\Delta$ MAE | -0.0494 | **[-0.0786, -0.0272]** | **[-0.0841, -0.0172]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
+| **Ridge − Persistence** | $\Delta$ RMSE | -0.2217 | **[-0.3580, -0.1380]** | **[-0.3283, -0.1271]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| | $\Delta$ MAE | -0.1998 | **[-0.3246, -0.1186]** | **[-0.3243, -0.1142]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| **Ridge − Constant** | $\Delta$ RMSE | -0.1588 | **[-0.2134, -0.0986]** | **[-0.2106, -0.1102]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| | $\Delta$ MAE | -0.1201 | **[-0.1849, -0.0408]** | **[-0.1660, -0.0659]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| **HGB − Persistence** | $\Delta$ RMSE | -0.2313 | **[-0.3502, -0.1468]** | **[-0.3249, -0.1260]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| | $\Delta$ MAE | -0.1998 | **[-0.2999, -0.1221]** | **[-0.3029, -0.1080]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| **HGB − Constant** | $\Delta$ RMSE | -0.1684 | **[-0.2280, -0.0856]** | **[-0.2321, -0.0896]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| | $\Delta$ MAE | -0.1201 | **[-0.1983, -0.0133]** | **[-0.1835, -0.0291]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| **Ridge − LR(`rv_7`)** | $\Delta$ RMSE | -0.0496 | **[-0.0918, -0.0213]** | **[-0.0995, -0.0179]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| | $\Delta$ MAE | -0.0494 | **[-0.0985, -0.0158]** | **[-0.1103, -0.0144]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| **HGB − LR(`rv_7`)** | $\Delta$ RMSE | -0.0593 | **[-0.0843, -0.0375]** | **[-0.0878, -0.0275]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| | $\Delta$ MAE | -0.0494 | **[-0.0786, -0.0272]** | **[-0.0841, -0.0172]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
 | **HGB − Ridge** | $\Delta$ RMSE | -0.0096 | [-0.0281, +0.0178] | [-0.0275, +0.0142] | Not detected (interval includes zero) |
 | | $\Delta$ MAE | +0.0000 | [-0.0194, +0.0300] | [-0.0182, +0.0255] | Not detected (interval includes zero) |
 
 ---
 
-## 7. Block-Length Sensitivity Analysis (Y2)
+## 7. Block-Length Sensitivity Analysis (Y2, Z2)
 
-Moving-block bootstrap (1,000 resamples, `random_state=88`) was conducted at block lengths $L \in \{7, 14, 30\}$ calendar days drawn from the evaluable dates:
+Moving-block bootstrap (1,000 resamples, `random_state=88`) was conducted across block lengths $L \in \{7, 14, 30\}$ calendar days drawn from the evaluable dates.
+
+> [!NOTE]
+> **Approximation & Effective Blocks Warning**:
+> Moving blocks overlap, making the resulting intervals approximate. Furthermore, **any bootstrap interval with fewer than 5 effective independent blocks is uninformative**. At $L = 30$, only $\approx 2.3$ effective blocks exist, rendering the $L = 30$ result **not interpretable**.
 
 ### Moving Block Bootstrap CIs vs Constant Baseline
 
-| Block Length ($L$) | Effective Non-Overlapping Blocks ($N / L$) | Total Overlapping Window Blocks | Ridge − Constant 95% CI (RMSE) | Ridge − Constant 95% CI (MAE) | HGB − Constant 95% CI (RMSE) | HGB − Constant 95% CI (MAE) | Detection Verdict |
+| Block Length ($L$) | Effective Blocks ($N / L$) | Overlapping Candidate Blocks | Ridge − Constant 95% CI (RMSE) | Ridge − Constant 95% CI (MAE) | HGB − Constant 95% CI (RMSE) | HGB − Constant 95% CI (MAE) | Detection Verdict |
 |---|---|---|---|---|---|---|---|
-| **$L = 7$ days** | 9.7 ($k=10$ drawn) | 62 date blocks (68 calendar windows) | **[-0.2083, -0.1248]** | **[-0.1816, -0.0786]** | **[-0.2244, -0.1260]** | **[-0.1923, -0.0705]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| **$L = 14$ days** | 4.9 ($k=5$ drawn) | 55 date blocks (68 calendar windows) | **[-0.2075, -0.1455]** | **[-0.1812, -0.1055]** | **[-0.2317, -0.1500]** | **[-0.1994, -0.0990]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-| **$L = 30$ days** | 2.3 ($k=3$ drawn) | 39 date blocks (68 calendar windows) | **[-0.1905, -0.1609]** | **[-0.1655, -0.1238]** | **[-0.2208, -0.1711]** | **[-0.1852, -0.1221]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7-, 14-, and 30-day block lengths |
-
-- **Sensitivity Conclusion:** The detection conclusion **does not change** across any block length. For all $L \in \{7, 14, 30\}$, the 95% bootstrap intervals for both Ridge and HGB against the Constant baseline strictly exclude zero for both RMSE and MAE.
+| **$L = 7$ days** | **9.7** ($k=10$ drawn) | 62 date blocks | **[-0.2083, -0.1248]** | **[-0.1816, -0.0786]** | **[-0.2244, -0.1260]** | **[-0.1923, -0.0705]** | detected at 9.7 effective blocks (informative; $\ge 5$ blocks) |
+| **$L = 14$ days** | **4.9** ($k=5$ drawn) | 55 date blocks | **[-0.2075, -0.1455]** | **[-0.1812, -0.1055]** | **[-0.2317, -0.1500]** | **[-0.1994, -0.0990]** | detected at 4.9 effective blocks (marginal boundary) |
+| **$L = 30$ days** | **2.3** ($k=3$ drawn) | 39 date blocks | [-0.1905, -0.1609] | [-0.1655, -0.1238] | [-0.2208, -0.1711] | [-0.1852, -0.1221] | **Not interpretable** (uninformative; $< 5$ effective blocks) |
 
 ---
 
-## 8. Artifacts
+## 8. Generalization Check on Non-Evaluable Rows (Z5)
+
+To evaluate model robustness beyond the headline evaluable subset without retraining or modifying frozen pipelines, the **3,391 non-evaluable target-valid test rows** (which contain missing values in one or more feature columns) were scored:
+- **HistGradientBoostingRegressor**: Utilizes its native missing-value splitting logic to score all 3,391 rows without imputation.
+- **Ridge Regression**: **Not applicable** (linear models cannot process NaN feature values without imputation).
+- **Constant Baseline**: Predicts the training target median ($\hat{y} = 0.905335$).
+
+### Performance on Non-Evaluable Target-Valid Rows (3,391 rows across 91 dates)
+
+| Model | RMSE | MAE | Mean Error (Bias) | Difference vs Constant (Point) | Run-Based Bootstrap 95% CI (13 runs) |
+|---|---|---|---|---|---|
+| **Constant Baseline** | 1.0447 | 0.6490 | -0.4631 | — | — |
+| **HistGradientBoosting** | **0.8801** | **0.5523** | **-0.1499** | $\Delta$ RMSE = **-0.1646**<br>$\Delta$ MAE = **-0.0967** | $\Delta$ RMSE: **[-0.2290, -0.0698]**<br>$\Delta$ MAE: **[-0.1734, -0.0267]** |
+| **Ridge Regression** | *N/A* | *N/A* | *N/A* | *Not applicable* (requires complete features) | — |
+
+*This evaluation serves solely as a post-hoc robustness check. It was not used to select models or tune hyperparameters.*
+
+---
+
+## 9. Artifacts
 
 - **Model Scaler**: `models/feature_scaler.joblib`
 - **Trained Ridge Model**: `models/ridge_model.joblib`
