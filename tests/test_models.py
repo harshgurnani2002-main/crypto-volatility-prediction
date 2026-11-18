@@ -81,3 +81,49 @@ def test_no_training_row_target_window_reaches_validation_date(
     assert len(violating) == 0, (
         f"{len(violating)} training rows have forward target horizon reaching validation date {min_val_date}"
     )
+
+
+def test_no_forbidden_columns_in_feature_list() -> None:
+    """X8-1: Forbidden columns must never appear in FEATURE_COLUMNS."""
+    forbidden_exact = {
+        "segment_id",
+        "split",
+        "coin_group",
+        "all_evaluable",
+        "target",
+        "target_sens",
+        "ym",
+        "date",
+        "crypto_name",
+        "source",
+    }
+    violating = [
+        c for c in FEATURE_COLUMNS if c in forbidden_exact or c.startswith("is_")
+    ]
+    assert not violating, f"Forbidden columns present in FEATURE_COLUMNS: {violating}"
+
+
+def test_evaluable_run_count_matches_docs() -> None:
+    """X8-2: Contiguous date run count in evaluable_test_primary.csv must match documentation."""
+    eval_csv = pd.read_csv("data/processed/evaluable_test_primary.csv")
+    eval_dates = sorted(pd.to_datetime(eval_csv["date"]).unique())
+    runs = []
+    cur_run = [eval_dates[0]]
+    for d in eval_dates[1:]:
+        if (d - cur_run[-1]).days == 1:
+            cur_run.append(d)
+        else:
+            runs.append(cur_run)
+            cur_run = [d]
+    runs.append(cur_run)
+    computed_run_count = len(runs)
+    assert computed_run_count == 9, f"Expected 9 contiguous runs, got {computed_run_count}"
+
+    # Documentation check
+    from pathlib import Path
+    doc_path = Path("docs/Model_Results.md")
+    assert doc_path.exists(), "docs/Model_Results.md does not exist"
+    doc_text = doc_path.read_text()
+    assert "9 contiguous runs" in doc_text or "9 contiguous date runs" in doc_text, (
+        "docs/Model_Results.md does not document 9 contiguous runs"
+    )

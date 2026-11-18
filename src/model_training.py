@@ -19,7 +19,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
-from sklearn.linear_model import Ridge
+from sklearn.linear_model import LinearRegression, Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.preprocessing import RobustScaler
 
@@ -107,58 +107,67 @@ def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
 def run_block_bootstrap(
     test_df: pd.DataFrame,
     y_true: np.ndarray,
-    pred_pers: np.ndarray,
-    pred_ridge: np.ndarray,
-    pred_hgb: np.ndarray,
+    preds_dict: dict[str, np.ndarray],
+    block_type: str = "run",
     n_boot: int = 1000,
     seed: int = 88,
 ) -> dict[str, dict[str, tuple[float, float]]]:
-    """Block bootstrap resampling contiguous calendar date runs."""
-    dates = sorted(test_df["date"].unique())
-    runs: list[list[pd.Timestamp]] = []
-    cur_run = [dates[0]]
-    for d in dates[1:]:
-        if (d - cur_run[-1]).days == 1:
-            cur_run.append(d)
-        else:
-            runs.append(cur_run)
-            cur_run = [d]
-    runs.append(cur_run)
+    """Block bootstrap resampling contiguous calendar date runs or calendar months."""
+    if block_type == "run":
+        dates = sorted(test_df["date"].unique())
+        runs: list[list[pd.Timestamp]] = []
+        cur_run = [dates[0]]
+        for d in dates[1:]:
+            if (d - cur_run[-1]).days == 1:
+                cur_run.append(d)
+            else:
+                runs.append(cur_run)
+                cur_run = [d]
+        runs.append(cur_run)
+        blocks = [np.where(test_df["date"].isin(r))[0] for r in runs]
+    elif block_type == "month":
+        test_df_copy = test_df.copy()
+        test_df_copy["ym"] = test_df_copy["date"].dt.to_period("M")
+        months = sorted(test_df_copy["ym"].unique())
+        blocks = [np.where(test_df_copy["ym"] == m)[0] for m in months]
+    else:
+        raise ValueError(f"Unknown block_type: {block_type}")
 
-    run_indices = [np.where(test_df["date"].isin(r))[0] for r in runs]
     rng = np.random.RandomState(seed)
+    n_blocks = len(blocks)
 
-    boot_rmse: dict[str, list[float]] = {k: [] for k in ["pers", "ridge", "hgb", "diff_ridge", "diff_hgb"]}
-    boot_mae: dict[str, list[float]] = {k: [] for k in ["pers", "ridge", "hgb", "diff_ridge", "diff_hgb"]}
+    diff_pairs = [
+        ("ridge", "pers", "diff_ridge_vs_pers"),
+        ("hgb", "pers", "diff_hgb_vs_pers"),
+        ("ridge", "const", "diff_ridge_vs_const"),
+        ("hgb", "const", "diff_hgb_vs_const"),
+        ("ridge", "lr", "diff_ridge_vs_lr"),
+        ("hgb", "lr", "diff_hgb_vs_lr"),
+    ]
+
+    boot_rmse: dict[str, list[float]] = {k: [] for k in list(preds_dict.keys()) + [p[2] for p in diff_pairs]}
+    boot_mae: dict[str, list[float]] = {k: [] for k in list(preds_dict.keys()) + [p[2] for p in diff_pairs]}
 
     for _ in range(n_boot):
-        sample_run_idx = rng.choice(len(runs), size=len(runs), replace=True)
-        sample_idx = np.concatenate([run_indices[i] for i in sample_run_idx])
+        sample_b_idx = rng.choice(n_blocks, size=n_blocks, replace=True)
+        sample_idx = np.concatenate([blocks[i] for i in sample_b_idx])
 
         yt = y_true[sample_idx]
-        p_p = pred_pers[sample_idx]
-        p_r = pred_ridge[sample_idx]
-        p_h = pred_hgb[sample_idx]
+        m_eval = {}
+        for m_name, p in preds_dict.items():
+            py = p[sample_idx]
+            r = float(np.sqrt(mean_squared_error(yt, py)))
+            m = float(mean_absolute_error(yt, py))
+            boot_rmse[m_name].append(r)
+            boot_mae[m_name].append(m)
+            m_eval[m_name] = (r, m)
 
-        r_p = float(np.sqrt(mean_squared_error(yt, p_p)))
-        r_r = float(np.sqrt(mean_squared_error(yt, p_r)))
-        r_h = float(np.sqrt(mean_squared_error(yt, p_h)))
-
-        m_p = float(mean_absolute_error(yt, p_p))
-        m_r = float(mean_absolute_error(yt, p_r))
-        m_h = float(mean_absolute_error(yt, p_h))
-
-        boot_rmse["pers"].append(r_p)
-        boot_rmse["ridge"].append(r_r)
-        boot_rmse["hgb"].append(r_h)
-        boot_rmse["diff_ridge"].append(r_r - r_p)
-        boot_rmse["diff_hgb"].append(r_h - r_p)
-
-        boot_mae["pers"].append(m_p)
-        boot_mae["ridge"].append(m_r)
-        boot_mae["hgb"].append(m_h)
-        boot_mae["diff_ridge"].append(m_r - m_p)
-        boot_mae["diff_hgb"].append(m_h - m_p)
+        for m1_k, m2_k, d_name in diff_pairs:
+            if m1_k in m_eval and m2_k in m_eval:
+                r1, m1 = m_eval[m1_k]
+                r2, m2 = m_eval[m2_k]
+                boot_rmse[d_name].append(r1 - r2)
+                boot_mae[d_name].append(m1 - m2)
 
     out: dict[str, dict[str, tuple[float, float]]] = {}
     for k in boot_rmse:
@@ -193,11 +202,22 @@ def train_and_evaluate() -> dict:
     joblib.dump(scaler, FEATURE_SCALER_PATH)
     logger.info("Saved feature scaler to %s", FEATURE_SCALER_PATH)
 
-    # 1. Persistence Baseline
+    # 1. Constant Baseline (Training Target Median)
+    const_val = float(np.median(y_train))
+    pred_const_val = np.full_like(y_val, const_val)
+    pred_const_test = np.full_like(y_test, const_val)
+
+    # 2. Linear Regression on rv_7 alone
+    lr_rv7 = LinearRegression()
+    lr_rv7.fit(train_df[["rv_7"]], y_train)
+    pred_lr_val = lr_rv7.predict(val_df[["rv_7"]])
+    pred_lr_test = lr_rv7.predict(test_df[["rv_7"]])
+
+    # 3. Persistence Baseline (rv_7 directly)
     pred_pers_val = val_df["rv_7"].values
     pred_pers_test = test_df["rv_7"].values
 
-    # 2. Ridge Regression
+    # 4. Ridge Regression
     best_alpha = 1.0
     best_ridge_val_rmse = float("inf")
     alpha_grid = [1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0, 1000.0, 10000.0]
@@ -217,7 +237,7 @@ def train_and_evaluate() -> dict:
     pred_ridge_test = ridge_model.predict(X_test_scaled)
     logger.info("Ridge selected alpha=%.1f (val RMSE=%.4f)", best_alpha, best_ridge_val_rmse)
 
-    # 3. HistGradientBoostingRegressor
+    # 5. HistGradientBoostingRegressor
     best_hgb_params = {}
     best_hgb_val_rmse = float("inf")
     for lr in [0.03, 0.05, 0.1]:
@@ -248,20 +268,40 @@ def train_and_evaluate() -> dict:
 
     # Metrics
     val_metrics = {
+        "Constant": compute_metrics(y_val, pred_const_val),
+        "LR(rv_7)": compute_metrics(y_val, pred_lr_val),
         "Persistence": compute_metrics(y_val, pred_pers_val),
         "Ridge": compute_metrics(y_val, pred_ridge_val),
         "HistGradientBoosting": compute_metrics(y_val, pred_hgb_val),
     }
     test_metrics = {
+        "Constant": compute_metrics(y_test, pred_const_test),
+        "LR(rv_7)": compute_metrics(y_test, pred_lr_test),
         "Persistence": compute_metrics(y_test, pred_pers_test),
         "Ridge": compute_metrics(y_test, pred_ridge_test),
         "HistGradientBoosting": compute_metrics(y_test, pred_hgb_test),
     }
 
-    # Block Bootstrap
-    bootstrap_results = run_block_bootstrap(
-        test_df, y_test, pred_pers_test, pred_ridge_test, pred_hgb_test,
-        n_boot=1000, seed=88
+    # R2 vs Constant Baseline
+    mse_const = mean_squared_error(y_test, pred_const_test)
+    r2_vs_constant = {}
+    test_preds_dict = {
+        "const": pred_const_test,
+        "lr": pred_lr_test,
+        "pers": pred_pers_test,
+        "ridge": pred_ridge_test,
+        "hgb": pred_hgb_test,
+    }
+    for m_name, preds in test_preds_dict.items():
+        mse_m = mean_squared_error(y_test, preds)
+        r2_vs_constant[m_name] = 1.0 - (mse_m / mse_const)
+
+    # Block Bootstrap (Run-based & Month-based)
+    bootstrap_runs = run_block_bootstrap(
+        test_df, y_test, test_preds_dict, block_type="run", n_boot=1000, seed=88
+    )
+    bootstrap_months = run_block_bootstrap(
+        test_df, y_test, test_preds_dict, block_type="month", n_boot=1000, seed=88
     )
 
     # Save predictions
@@ -269,6 +309,8 @@ def train_and_evaluate() -> dict:
         "crypto_name": test_df["crypto_name"],
         "date": test_df["date"].dt.strftime("%Y-%m-%d"),
         "actual": y_test,
+        "pred_constant": pred_const_test,
+        "pred_lr_rv7": pred_lr_test,
         "pred_persistence": pred_pers_test,
         "pred_ridge": pred_ridge_test,
         "pred_hist_gradient_boosting": pred_hgb_test,
@@ -278,11 +320,16 @@ def train_and_evaluate() -> dict:
 
     return {
         "counts": counts,
+        "training_median_target": const_val,
+        "lr_rv7_coef": float(lr_rv7.coef_[0]),
+        "lr_rv7_intercept": float(lr_rv7.intercept_),
         "best_ridge_alpha": best_alpha,
         "best_hgb_params": best_hgb_params,
         "val_metrics": val_metrics,
         "test_metrics": test_metrics,
-        "bootstrap": bootstrap_results,
+        "r2_vs_constant": r2_vs_constant,
+        "bootstrap_runs": bootstrap_runs,
+        "bootstrap_months": bootstrap_months,
     }
 
 
