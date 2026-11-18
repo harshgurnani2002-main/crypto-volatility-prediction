@@ -45,7 +45,9 @@ clean:
 	@echo "Clean completed."
 
 train:
-	@echo "Model training and hyperparameter optimization will be implemented in Phase 4."
+	@echo "Training baseline models on primary coin group..."
+	@PYTHONPATH=. $(PYTHON) -m src.model_training
+	@echo "Model training complete."
 
 eda:
 	@echo "Statistical exploratory data analysis will be implemented in Phase 2."
