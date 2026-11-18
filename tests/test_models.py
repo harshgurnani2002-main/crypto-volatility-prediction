@@ -127,3 +127,38 @@ def test_evaluable_run_count_matches_docs() -> None:
     assert "9 contiguous runs" in doc_text or "9 contiguous date runs" in doc_text, (
         "docs/Model_Results.md does not document 9 contiguous runs"
     )
+
+
+def test_y1_evaluable_subset_bias_matches_docs() -> None:
+    """Y6: Volatility comparison between full target-valid rows and evaluable rows matches docs."""
+    from pathlib import Path
+    features_df = pd.read_parquet(FEATURES_PRIMARY_PATH)
+    test_primary = features_df[features_df["split"] == "test"]
+    all_tgt = test_primary[test_primary["target"].notna()]
+    eval_df = pd.read_csv("data/processed/evaluable_test_primary.csv")
+
+    assert len(all_tgt) == 6436, f"Expected 6436 target-valid test rows, got {len(all_tgt)}"
+    assert len(eval_df) == 3045, f"Expected 3045 evaluable rows, got {len(eval_df)}"
+
+    med_all = float(all_tgt["target"].median())
+    q90_all = float(all_tgt["target"].quantile(0.90))
+    rv7_all = float(all_tgt["rv_7"].dropna().mean())
+
+    med_eval = float(eval_df["target"].median())
+    q90_eval = float(eval_df["target"].quantile(0.90))
+    rv7_eval = float(eval_df["rv_7"].dropna().mean())
+
+    assert np.isclose(med_all, 1.194860, atol=1e-4)
+    assert np.isclose(q90_all, 2.386449, atol=1e-4)
+    assert np.isclose(rv7_all, 1.320217, atol=1e-4)
+
+    assert np.isclose(med_eval, 1.272110, atol=1e-4)
+    assert np.isclose(q90_eval, 2.239431, atol=1e-4)
+    assert np.isclose(rv7_eval, 1.345061, atol=1e-4)
+
+    # Documentation check
+    doc_text = Path("docs/Model_Results.md").read_text()
+    assert "1.1949" in doc_text
+    assert "1.2721" in doc_text
+    assert "2.3864" in doc_text
+    assert "2.2394" in doc_text
