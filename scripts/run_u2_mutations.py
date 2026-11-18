@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 
-PYTHON = "/home/legion/Documents/pw_crypto/.venv/bin/python"
+PYTHON = ".venv/bin/python" if os.path.exists(".venv/bin/python") else sys.executable
 SRC_FILE = "src/feature_engineering.py"
 LOG_DIR = "logs"
 

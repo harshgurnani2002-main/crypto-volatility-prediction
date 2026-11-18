@@ -1,7 +1,7 @@
 .PHONY: setup preprocess features test clean train eda app help
 
-PYTHON := $(shell if [ -f .venv/bin/python ]; then echo .venv/bin/python; elif [ -f ../.venv/bin/python ]; then echo ../.venv/bin/python; else echo python3; fi)
-UV := $(shell which uv 2>/dev/null || echo /home/legion/.local/bin/uv)
+PYTHON = $(shell if [ -f .venv/bin/python ]; then echo .venv/bin/python; elif [ -f ../.venv/bin/python ]; then echo ../.venv/bin/python; else echo python3; fi)
+UV := $(shell which uv 2>/dev/null || echo uv)
 
 help:
 	@echo "Available commands:"
@@ -19,7 +19,11 @@ setup:
 	@if [ ! -d .venv ] && [ ! -d ../.venv ]; then \
 		$(UV) venv --python 3.12 .venv; \
 	fi
-	@$(PYTHON) -m pip install -r requirements.txt || $(UV) pip install --python $(PYTHON) -r requirements.txt
+	@if [ -f .venv/bin/python ]; then \
+		$(UV) pip install --python .venv/bin/python -r requirements.txt || .venv/bin/python -m pip install -r requirements.txt; \
+	else \
+		$(UV) pip install --python $(PYTHON) -r requirements.txt || $(PYTHON) -m pip install -r requirements.txt; \
+	fi
 	@echo "Setup completed successfully."
 
 preprocess:
