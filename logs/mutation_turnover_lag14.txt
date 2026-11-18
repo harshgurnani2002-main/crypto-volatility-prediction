@@ -1,0 +1,60 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/legion/Documents/pw_crypto/crypto-volatility-prediction
+plugins: anyio-4.16.0
+collected 15 items / 14 deselected / 1 selected
+
+tests/test_features.py F                                                 [100%]
+
+=================================== FAILURES ===================================
+____________ test_future_perturbation_does_not_alter_past_features _____________
+
+raw =             date       open       high  ...  target_sens      source coin_group
+0     2020-10-02        NaN   0.516571...1    primary
+73970 2022-04-13   0.716512   0.724759  ...          NaN  dataset_v1    primary
+
+[73971 rows x 19 columns]
+
+    def test_future_perturbation_does_not_alter_past_features(raw: pd.DataFrame) -> None:
+        """R3 / S5: Perturb all raw numeric inputs across all primary coins after
+        a clean cutoff date (2021-04-20) where rv_7 is non-NaN for 45 coins (100% of
+        the 45 primary coins trading that day; remaining 3 panel coins—Casper, Internet
+        Computer, Toncoin—had not yet listed).
+    
+        Assert every feature at or before the cutoff is completely unchanged, with
+        strict zero tolerance ((o == p) | (both NaN)).
+        """
+        CUT = pd.Timestamp("2021-04-20")
+    
+        raw_mod = raw.copy()
+        raw_mod["date"] = pd.to_datetime(raw_mod["date"])
+    
+        # Perturb all numeric inputs after CUT for all coins
+        mask_future = raw_mod["date"] > CUT
+        for col in ("open", "high", "low", "close", "volume", "market_cap", "turnover"):
+            if col in raw_mod.columns:
+                raw_mod.loc[mask_future, col] *= 999.0
+    
+        feat_orig = build_features(raw)
+        feat_pert = build_features(raw_mod)
+    
+        orig_past = feat_orig[pd.to_datetime(feat_orig["date"]) <= CUT]
+        pert_past = feat_pert[pd.to_datetime(feat_pert["date"]) <= CUT]
+    
+        for col in FEATURE_COLUMNS:
+            o = orig_past[col].values
+            p = pert_past[col].values
+            both_nan = np.isnan(o) & np.isnan(p)
+            exact_equal = (o == p) | both_nan
+>           assert exact_equal.all(), (
+                f"Future perturbation changed {col} at or before {CUT} on {(~exact_equal).sum()} rows (zero tolerance violated)"
+            )
+E           AssertionError: Future perturbation changed turnover_lag14 at or before 2021-04-20 00:00:00 on 45 rows (zero tolerance violated)
+E           assert np.False_
+E            +  where np.False_ = <built-in method all of numpy.ndarray object at 0x7f3bba3de730>()
+E            +    where <built-in method all of numpy.ndarray object at 0x7f3bba3de730> = array([ True,  True,  True, ...,  True,  True, False], shape=(50633,)).all
+
+tests/test_features.py:146: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_features.py::test_future_perturbation_does_not_alter_past_features
+======================= 1 failed, 14 deselected in 2.21s =======================

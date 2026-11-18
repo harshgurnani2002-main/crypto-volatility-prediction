@@ -1,0 +1,11 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/legion/Documents/pw_crypto/crypto-volatility-prediction
+plugins: anyio-4.16.0
+collected 54 items
+
+tests/test_data_preprocessing.py ......................                  [ 40%]
+tests/test_external_data.py .................                            [ 72%]
+tests/test_features.py ...............                                   [100%]
+
+============================= 54 passed in 32.61s ==============================
