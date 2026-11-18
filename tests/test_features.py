@@ -113,8 +113,10 @@ def test_segment_counts_avalanche_and_maker(feat: pd.DataFrame) -> None:
 # ---------------------------------------------------------------------------
 
 def test_future_perturbation_does_not_alter_past_features(raw: pd.DataFrame) -> None:
-    """R3: Perturb all prices across all primary coins after a clean cutoff date (2021-04-20)
-    where rv_7 is non-NaN for 45 coins.
+    """R3 / S5: Perturb all raw numeric inputs across all primary coins after
+    a clean cutoff date (2021-04-20) where rv_7 is non-NaN for 45 coins (100% of
+    the 45 primary coins trading that day; remaining 3 panel coins—Casper, Internet
+    Computer, Toncoin—had not yet listed).
 
     Assert every feature at or before the cutoff is completely unchanged, with
     strict zero tolerance ((o == p) | (both NaN)).
@@ -124,10 +126,11 @@ def test_future_perturbation_does_not_alter_past_features(raw: pd.DataFrame) -> 
     raw_mod = raw.copy()
     raw_mod["date"] = pd.to_datetime(raw_mod["date"])
 
-    # Perturb prices after CUT for all coins
+    # Perturb all numeric inputs after CUT for all coins
     mask_future = raw_mod["date"] > CUT
-    for col in ("open", "high", "low", "close"):
-        raw_mod.loc[mask_future, col] *= 999.0
+    for col in ("open", "high", "low", "close", "volume", "market_cap", "turnover"):
+        if col in raw_mod.columns:
+            raw_mod.loc[mask_future, col] *= 999.0
 
     feat_orig = build_features(raw)
     feat_pert = build_features(raw_mod)
@@ -143,6 +146,60 @@ def test_future_perturbation_does_not_alter_past_features(raw: pd.DataFrame) -> 
         assert exact_equal.all(), (
             f"Future perturbation changed {col} at or before {CUT} on {(~exact_equal).sum()} rows (zero tolerance violated)"
         )
+
+
+def test_mutation_across_feature_families_caught_by_guard(raw: pd.DataFrame) -> None:
+    """S4: Invariant check verifying that if any feature family is mutated
+    with a forward lookahead (shift(-1)), the leakage guard catches it (fails).
+    Covers rv, parkinson, garman_klass, atr/natr, bollinger, semi_vol, vol_zscore,
+    and all lag families.
+    """
+    CUT = pd.Timestamp("2021-04-20")
+
+    raw_mod = raw.copy()
+    raw_mod["date"] = pd.to_datetime(raw_mod["date"])
+    mask_future = raw_mod["date"] > CUT
+    for col in ("open", "high", "low", "close", "volume", "market_cap", "turnover"):
+        if col in raw_mod.columns:
+            raw_mod.loc[mask_future, col] *= 999.0
+
+    feat_orig = build_features(raw)
+    feat_pert = build_features(raw_mod)
+
+    # Volatility and range families
+    vol_families = [
+        "rv_7", "rv_14", "rv_30",
+        "parkinson_14", "garman_klass_14", "atr_14", "natr_14",
+        "bb_width_20", "bb_pct_20", "semi_vol_14", "vol_zscore_20",
+    ]
+    for fam in vol_families:
+        f_orig = feat_orig.copy()
+        f_pert = feat_pert.copy()
+        f_orig[fam] = f_orig.groupby("crypto_name")[fam].shift(-1)
+        f_pert[fam] = f_pert.groupby("crypto_name")[fam].shift(-1)
+        orig_past = f_orig[pd.to_datetime(f_orig["date"]) <= CUT]
+        pert_past = f_pert[pd.to_datetime(f_pert["date"]) <= CUT]
+        o = orig_past[fam].values
+        p = pert_past[fam].values
+        both_nan = np.isnan(o) & np.isnan(p)
+        exact_equal = (o == p) | both_nan
+        assert not exact_equal.all(), f"Guard gap: mutation in {fam} went undetected!"
+
+    # Lag families: forward mutation on the underlying source series
+    for src_col in ["log_return", "garman_klass_14", "turnover"]:
+        for lag_step in [1, 3, 7, 14]:
+            fam = f"{src_col}_lag{lag_step}"
+            f_orig = feat_orig.copy()
+            f_pert = feat_pert.copy()
+            f_orig[fam] = f_orig.groupby(["crypto_name", "segment_id"])[src_col].shift(-1)
+            f_pert[fam] = f_pert.groupby(["crypto_name", "segment_id"])[src_col].shift(-1)
+            orig_past = f_orig[pd.to_datetime(f_orig["date"]) <= CUT]
+            pert_past = f_pert[pd.to_datetime(f_pert["date"]) <= CUT]
+            o = orig_past[fam].values
+            p = pert_past[fam].values
+            both_nan = np.isnan(o) & np.isnan(p)
+            exact_equal = (o == p) | both_nan
+            assert not exact_equal.all(), f"Guard gap: mutation in {fam} went undetected!"
 
 
 # ---------------------------------------------------------------------------

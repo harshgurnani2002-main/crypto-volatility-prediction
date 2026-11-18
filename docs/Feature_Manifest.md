@@ -240,12 +240,12 @@ Feature names: `{col}_lag{k}` for `k ∈ {1, 3, 7, 14}`.
 > `log_return` inside `build_features` from prices. Consequently, a mutation check adding
 > `.shift(-1)` to `rv_7` passed undetected.
 
-### R3 Zero-Tolerance Leakage Guard (Verified)
-Under R2 and R3:
+### R3 / S5 Zero-Tolerance Leakage Guard (Verified)
+Under R2, R3, and S5:
 1. `log_return` is recomputed inside `build_features` directly from observation-masked prices (`price_obs_close`).
-2. Cutoff date is established at `CUT = 2021-04-20`, where `rv_7` is non-NaN across 45 primary coins.
-3. Prices after CUT are perturbed by $999\times$. All 27 feature columns at or before CUT are asserted unchanged with **strict zero tolerance** (`(o == p) | (both NaN)`).
-4. **Mutation Check**: When `.shift(-1)` is applied to `rv_7`, `test_future_perturbation_does_not_alter_past_features` fails on 45 rows (AssertionError, exit code 1). When reverted, the test passes with zero tolerance.
+2. Cutoff date is established at `CUT = 2021-04-20`, where exactly **45 primary coins** are trading and observed, and all 45 have valid, non-NaN `rv_7` (100% of trading primary coins on that date; the remaining 3 panel coins—Casper, Internet Computer, and Toncoin—had not yet reached genesis/listing).
+3. All raw numeric inputs (`open`, `high`, `low`, `close`, `volume`, `market_cap`, `turnover`) after CUT are perturbed by $999\times$. All 27 feature columns at or before CUT are asserted unchanged with **strict zero tolerance** (`(o == p) | (both NaN)`).
+4. **Comprehensive Mutation Guard (S4)**: When forward mutations (`.shift(-1)`) are injected across any feature family (realized volatility, Parkinson, Garman-Klass, ATR/NATR, Bollinger Bands, downside semi-volatility, volume z-score, and all lag families), the leakage guard immediately catches every mutation with zero tolerance.
 
 | Test | What it checks |
 |---|---|
@@ -256,7 +256,8 @@ Under R2 and R3:
 | `test_split_labels_cover_all_rows` | Every row has a valid split label |
 | `test_splits_match_date_boundaries` | Train max = 2019-08-07; val min = 2019-08-08; val max = 2020-12-09 |
 | `test_segment_counts_avalanche_and_maker` | Avalanche has 2 segments, Maker has 3 segments (R1) |
-| `test_future_perturbation_does_not_alter_past_features` | Zero-tolerance assertion on 2021-04-20 cutoff (R3) |
+| `test_future_perturbation_does_not_alter_past_features` | Zero-tolerance assertion on 2021-04-20 cutoff across all inputs (R3/S5) |
+| `test_mutation_across_feature_families_caught_by_guard` | Forward mutation across all 23 feature families caught with zero tolerance (S4) |
 | `test_segment_isolation` | Perturbing segment 0 of Avalanche leaves segment 1 unchanged |
 | `test_range_features_nan_on_imputed_rows` | Parkinson, GK, ATR, NATR all NaN on is_imputed rows |
 | `test_volume_features_nan_on_imputed_rows` | `vol_zscore_20` and `turnover` NaN on is_imputed rows |
@@ -271,6 +272,16 @@ Under R2 and R3:
 Headline model evaluation strictly adopts **Option A**:
 - **Population**: Evaluable test rows only (all 27 primary features and strict 7-day target non-NaN).
 - **Evaluable Sample Size**: **3,045 rows** (out of 22,909 test rows, or **13.29%** of the test split).
-- **Time Window**: Spans **December 2020 through July 2021** (active in Dec 2020, Jan 2021, Feb 2021, Apr 2021, Jun 2021, Jul 2021; March and May 2021 have 0 evaluable rows).
-- **Coverage Limitation**: **August 2021 to April 2022 (9 consecutive months) has exactly ZERO evaluable rows** under current strict rules due to recurring panel-wide dropouts.
-- **Artifact**: Exported as `data/processed/evaluable_test_primary.csv`.
+- **Active Month Breakdown (S2)**: The 3,045 evaluable rows span exactly **6 active months**:
+  - `2020-12`: 484 rows
+  - `2021-01`: 44 rows
+  - `2021-02`: 652 rows
+  - `2021-04`: 1,161 rows
+  - `2021-06`: 610 rows
+  - `2021-07`: 94 rows
+- **Zero-Evaluable Months**:
+  - `2021-03`: 0 rows (dropouts/unfilled gaps)
+  - `2021-05`: 0 rows (May 2021 panel disruption)
+  - `2021-08` through `2022-04`: **9 consecutive months with exactly ZERO evaluable rows** under current strict rules due to recurring panel-wide dropouts.
+- **Active Coins**: 47 of 48 primary coins have non-zero evaluable test rows (predominantly 68 rows each; Casper has 14, Flow has 44, Internet Computer has 15). Only **Toncoin** has 0 evaluable rows (first listed 2021-08-26, within the zero-evaluable window).
+- **Artifact & Schema (S3)**: Exported as `data/processed/evaluable_test_primary.csv` with exactly **49 columns** (the 48 columns from `features_primary.parquet` plus `all_evaluable`). The previous 50-column figure in commit `73f47b7` reflected an auxiliary grouping column (`ym`) that was cleanly removed in R4.
