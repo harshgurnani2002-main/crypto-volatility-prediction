@@ -184,3 +184,20 @@ def test_y1_direction_statements_match_computed_differences() -> None:
     doc_text = Path("docs/Model_Results.md").read_text()
     assert "median and mean are higher" in doc_text
     assert "90th percentile is lower" in doc_text
+
+
+def test_z2_effective_block_rule_verdicts_in_docs() -> None:
+    """AA6: Asserts that block-length sensitivity verdicts in docs match the >=5 effective block rule."""
+    from pathlib import Path
+    doc_text = Path("docs/Model_Results.md").read_text()
+
+    # L=7 is informative (9.7 effective blocks >= 5)
+    assert "9.7" in doc_text
+    assert "Informative" in doc_text
+
+    # L=14 is uninformative (4.9 effective blocks < 5)
+    assert "4.9" in doc_text
+    assert "Uninformative" in doc_text
+
+    # L=30 is uninformative (2.3 effective blocks < 5)
+    assert "2.3" in doc_text

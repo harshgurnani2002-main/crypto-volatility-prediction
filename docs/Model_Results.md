@@ -62,7 +62,7 @@ To evaluate differences between the complete test target population and the eval
 
 ---
 
-## 3. Run Count History & Definitions (X4, Y3, Z3)
+## 3. Run Count History & Definitions (X4, Y3, Z3, AA3)
 
 The run counts reported in prior documents use different definitions and populations:
 
@@ -71,6 +71,7 @@ The run counts reported in prior documents use different definitions and populat
 | **9 runs** | Option A Evaluable Test Rows (`evaluable_test_primary.csv`, 3,045 rows, 68 dates) | Maximal sequences of consecutive calendar dates ($d_{t+1} - d_t = 1\text{ d}$) where all 27 primary features and strict 7-day target are non-NaN simultaneously. | `73f47b7` (eval CSV) / `fda54d8` (models) | `(pd.Series(sorted(eval_df['date'].unique())).diff() != pd.Timedelta(days=1)).cumsum().nunique()` |
 | **11 runs** | Raw Test Split with Valid Strict Target (`target.notna()`, 7,141 rows, 141 dates across 53 coins) | Maximal sequences of consecutive calendar dates where at least one coin had a valid strict 7-day forward return window, without requiring non-NaN features. | `0d87265` (Data Audit) | `(pd.Series(sorted(test_df[test_df['target'].notna()]['date'].unique())).diff() != pd.Timedelta(days=1)).cumsum().nunique()` |
 | **22 runs** | Full 490-Calendar-Day Test Partition (`2020-12-10` to `2022-04-13`) | Alternating contiguous calendar blocks of valid strict target dates (11 runs) interleaved with invalid/dropout periods (11 runs). | `0d87265` / `be87018` | `s = pd.Series([d in valid_dates for d in test_dates]); (s != s.shift()).cumsum().nunique()` |
+| **13 runs** | Non-Evaluable Target-Valid Test Rows (`all_target_valid[~is_eval]`, 3,391 rows, 91 dates across 48 coins) | Maximal sequences of consecutive calendar dates with at least one target-valid row containing missing feature values. | `422d0a9` (Generalization Check) | `(pd.Series(sorted(non_eval['date'].unique())).diff() != pd.Timedelta(days=1)).cumsum().nunique()` |
 
 *These counts reflect distinct subsets and grouping criteria rather than discrepancies in a single metric.*
 
@@ -171,55 +172,63 @@ Decomposing Mean Squared Error into squared mean error and error variance ($\tex
 
 | Contrast | Metric | Point Estimate | Run-Based 95% CI | Month-Based 95% CI | Detection Verdict |
 |---|---|---|---|---|---|
-| **Ridge − Persistence** | $\Delta$ RMSE | -0.2217 | **[-0.3580, -0.1380]** | **[-0.3283, -0.1271]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| | $\Delta$ MAE | -0.1998 | **[-0.3246, -0.1186]** | **[-0.3243, -0.1142]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| **Ridge − Constant** | $\Delta$ RMSE | -0.1588 | **[-0.2134, -0.0986]** | **[-0.2106, -0.1102]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| | $\Delta$ MAE | -0.1201 | **[-0.1849, -0.0408]** | **[-0.1660, -0.0659]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| **HGB − Persistence** | $\Delta$ RMSE | -0.2313 | **[-0.3502, -0.1468]** | **[-0.3249, -0.1260]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| | $\Delta$ MAE | -0.1998 | **[-0.2999, -0.1221]** | **[-0.3029, -0.1080]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| **HGB − Constant** | $\Delta$ RMSE | -0.1684 | **[-0.2280, -0.0856]** | **[-0.2321, -0.0896]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| | $\Delta$ MAE | -0.1201 | **[-0.1983, -0.0133]** | **[-0.1835, -0.0291]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| **Ridge − LR(`rv_7`)** | $\Delta$ RMSE | -0.0496 | **[-0.0918, -0.0213]** | **[-0.0995, -0.0179]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| | $\Delta$ MAE | -0.0494 | **[-0.0985, -0.0158]** | **[-0.1103, -0.0144]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| **HGB − LR(`rv_7`)** | $\Delta$ RMSE | -0.0593 | **[-0.0843, -0.0375]** | **[-0.0878, -0.0275]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
-| | $\Delta$ MAE | -0.0494 | **[-0.0786, -0.0272]** | **[-0.0841, -0.0172]** | detected at 9 clusters; block-length sensitivity: outperformance holds across 7- and 14-day block lengths |
+| **Ridge − Persistence** | $\Delta$ RMSE | -0.2217 | **[-0.3580, -0.1380]** | **[-0.3283, -0.1271]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| | $\Delta$ MAE | -0.1998 | **[-0.3246, -0.1186]** | **[-0.3243, -0.1142]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| **Ridge − Constant** | $\Delta$ RMSE | -0.1588 | **[-0.2134, -0.0986]** | **[-0.2106, -0.1102]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| | $\Delta$ MAE | -0.1201 | **[-0.1849, -0.0408]** | **[-0.1660, -0.0659]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| **HGB − Persistence** | $\Delta$ RMSE | -0.2313 | **[-0.3502, -0.1468]** | **[-0.3249, -0.1260]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| | $\Delta$ MAE | -0.1998 | **[-0.2999, -0.1221]** | **[-0.3029, -0.1080]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| **HGB − Constant** | $\Delta$ RMSE | -0.1684 | **[-0.2280, -0.0856]** | **[-0.2321, -0.0896]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| | $\Delta$ MAE | -0.1201 | **[-0.1983, -0.0133]** | **[-0.1835, -0.0291]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| **Ridge − LR(`rv_7`)** | $\Delta$ RMSE | -0.0496 | **[-0.0918, -0.0213]** | **[-0.0995, -0.0179]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| | $\Delta$ MAE | -0.0494 | **[-0.0985, -0.0158]** | **[-0.1103, -0.0144]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| **HGB − LR(`rv_7`)** | $\Delta$ RMSE | -0.0593 | **[-0.0843, -0.0375]** | **[-0.0878, -0.0275]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
+| | $\Delta$ MAE | -0.0494 | **[-0.0786, -0.0272]** | **[-0.0841, -0.0172]** | detected at 9 clusters; block-length sensitivity: outperformance holds at L = 7 (9.7 effective blocks; L = 14 and L = 30 uninformative at < 5 effective blocks) |
 | **HGB − Ridge** | $\Delta$ RMSE | -0.0096 | [-0.0281, +0.0178] | [-0.0275, +0.0142] | Not detected (interval includes zero) |
 | | $\Delta$ MAE | +0.0000 | [-0.0194, +0.0300] | [-0.0182, +0.0255] | Not detected (interval includes zero) |
 
 ---
 
-## 7. Block-Length Sensitivity Analysis (Y2, Z2)
+## 7. Block-Length Sensitivity Analysis (Y2, Z2, AA1)
 
 Moving-block bootstrap (1,000 resamples, `random_state=88`) was conducted across block lengths $L \in \{7, 14, 30\}$ calendar days drawn from the evaluable dates.
 
 > [!NOTE]
 > **Approximation & Effective Blocks Warning**:
-> Moving blocks overlap, making the resulting intervals approximate. Furthermore, **any bootstrap interval with fewer than 5 effective independent blocks is uninformative**. At $L = 30$, only $\approx 2.3$ effective blocks exist, rendering the $L = 30$ result **not interpretable**.
+> Moving blocks overlap, making the resulting intervals approximate. Applying the rule that **any bootstrap interval with fewer than 5 effective independent blocks is uninformative**, only $L = 7$ is informative (resting on 9.7 effective blocks). Block lengths $L = 14$ (4.9 effective blocks) and $L = 30$ (2.3 effective blocks) are **uninformative**.
 
 ### Moving Block Bootstrap CIs vs Constant Baseline
 
-| Block Length ($L$) | Effective Blocks ($N / L$) | Overlapping Candidate Blocks | Ridge − Constant 95% CI (RMSE) | Ridge − Constant 95% CI (MAE) | HGB − Constant 95% CI (RMSE) | HGB − Constant 95% CI (MAE) | Detection Verdict |
+| Block Length ($L$) | Effective Blocks ($N / L$) | Overlapping Candidate Blocks | Ridge − Constant 95% CI (RMSE) | Ridge − Constant 95% CI (MAE) | HGB − Constant 95% CI (RMSE) | HGB − Constant 95% CI (MAE) | Interpretation Verdict |
 |---|---|---|---|---|---|---|---|
-| **$L = 7$ days** | **9.7** ($k=10$ drawn) | 62 date blocks | **[-0.2083, -0.1248]** | **[-0.1816, -0.0786]** | **[-0.2244, -0.1260]** | **[-0.1923, -0.0705]** | detected at 9.7 effective blocks (informative; $\ge 5$ blocks) |
-| **$L = 14$ days** | **4.9** ($k=5$ drawn) | 55 date blocks | **[-0.2075, -0.1455]** | **[-0.1812, -0.1055]** | **[-0.2317, -0.1500]** | **[-0.1994, -0.0990]** | detected at 4.9 effective blocks (marginal boundary) |
-| **$L = 30$ days** | **2.3** ($k=3$ drawn) | 39 date blocks | [-0.1905, -0.1609] | [-0.1655, -0.1238] | [-0.2208, -0.1711] | [-0.1852, -0.1221] | **Not interpretable** (uninformative; $< 5$ effective blocks) |
+| **$L = 7$ days** | **9.7** ($k=10$ drawn) | 62 date blocks | **[-0.2083, -0.1248]** | **[-0.1816, -0.0786]** | **[-0.2244, -0.1260]** | **[-0.1923, -0.0705]** | **Informative ($\ge 5$ blocks):** Outperformance detected against constant (rests on 9.7 effective blocks). |
+| **$L = 14$ days** | **4.9** ($k=5$ drawn) | 55 date blocks | [-0.2075, -0.1455] | [-0.1812, -0.1055] | [-0.2317, -0.1500] | [-0.1994, -0.0990] | **Uninformative ($< 5$ blocks):** At 4.9 effective blocks, fails $\ge 5$ threshold. |
+| **$L = 30$ days** | **2.3** ($k=3$ drawn) | 39 date blocks | [-0.1905, -0.1609] | [-0.1655, -0.1238] | [-0.2208, -0.1711] | [-0.1852, -0.1221] | **Uninformative / Not interpretable ($< 5$ blocks):** At 2.3 effective blocks, fails $\ge 5$ threshold. |
 
 ---
 
-## 8. Generalization Check on Non-Evaluable Rows (Z5)
+## 8. Generalization Check on Non-Evaluable Rows (Z5, AA2)
 
 To evaluate model robustness beyond the headline evaluable subset without retraining or modifying frozen pipelines, the **3,391 non-evaluable target-valid test rows** (which contain missing values in one or more feature columns) were scored:
-- **HistGradientBoostingRegressor**: Utilizes its native missing-value splitting logic to score all 3,391 rows without imputation.
+- **HistGradientBoostingRegressor**: Utilizes its native missing-value splitting logic to score all 3,391 rows without imputation. *Note: HistGradientBoosting's native NaN handling uses default branches learned during training, so this check measures missing-input behavior, not forecasting skill on those dates.*
 - **Ridge Regression**: **Not applicable** (linear models cannot process NaN feature values without imputation).
 - **Constant Baseline**: Predicts the training target median ($\hat{y} = 0.905335$).
 
-### Performance on Non-Evaluable Target-Valid Rows (3,391 rows across 91 dates)
+### Performance & Bias-Corrected Decomposition (3,391 rows across 91 dates)
 
-| Model | RMSE | MAE | Mean Error (Bias) | Difference vs Constant (Point) | Run-Based Bootstrap 95% CI (13 runs) |
-|---|---|---|---|---|---|
-| **Constant Baseline** | 1.0447 | 0.6490 | -0.4631 | — | — |
-| **HistGradientBoosting** | **0.8801** | **0.5523** | **-0.1499** | $\Delta$ RMSE = **-0.1646**<br>$\Delta$ MAE = **-0.0967** | $\Delta$ RMSE: **[-0.2290, -0.0698]**<br>$\Delta$ MAE: **[-0.1734, -0.0267]** |
-| **Ridge Regression** | *N/A* | *N/A* | *N/A* | *Not applicable* (requires complete features) | — |
+| Model | Raw RMSE | MAE | Mean Error (Bias) | Bias-Corrected RMSE | Contrast vs Constant (Raw) | Contrast vs Constant (Bias-Corrected) |
+|---|---|---|---|---|---|---|
+| **Constant Baseline** | 1.0447 | 0.6490 | -0.4631 | 0.9365 | — | — |
+| **HistGradientBoosting** | **0.8801** | **0.5523** | **-0.1499** | **0.8672** | $\Delta$ RMSE = **-0.1646**<br>$\Delta$ MAE = **-0.0967** | $\Delta \text{RMSE}_{\text{bc}} = \mathbf{-0.0692}$ |
+| **Ridge Regression** | *N/A* | *N/A* | *N/A* | *N/A* | *Not applicable* | *Not applicable* |
+
+### Run-Based Bootstrap Uncertainty on Non-Evaluable Rows (13 contiguous runs)
+- **Raw Metric Differences (HGB − Constant):**
+  - $\Delta$ RMSE: **[-0.2290, -0.0698]** (excludes 0)
+  - $\Delta$ MAE: **[-0.1734, -0.0267]** (excludes 0)
+- **Bias-Corrected RMSE Contrast ($\Delta \text{RMSE}_{\text{bc}}$):**
+  - Point estimate: **-0.0692**
+  - 95% Bootstrap Interval: **[-0.0921, -0.0352]** (excludes 0)
 
 *This evaluation serves solely as a post-hoc robustness check. It was not used to select models or tune hyperparameters.*
 
