@@ -339,3 +339,16 @@ Headline model evaluation strictly adopts **Option A**:
 
 *Zero-row coins explicitly*: **Toncoin** has exactly **0 evaluable rows** (first listed on 2021-08-26, within the zero-evaluable dropout window).
 - **Artifact & Schema (S3)**: Exported as `data/processed/evaluable_test_primary.csv` with exactly **49 columns** (the 48 columns from `features_primary.parquet` plus `all_evaluable`). The previous 50-column figure in commit `73f47b7` reflected an auxiliary grouping column (`ym`) that was cleanly removed in R4.
+
+---
+
+## Ponytail Review Decisions (W1)
+
+A senior review under the ponytail quality standard was executed on the pre-model gate diff (commits `703d81c^` through `ed38d9a`):
+
+1. **Finding 1 — Dynamic column lookup on pre-instantiated GroupBy** (`src/feature_engineering.py:L71-81`):
+   - **Status**: **Rejected**.
+   - **Reason**: The existing implementation is fully verified across all 54 unit tests and 23 individual mutation trials with zero defects. At the pre-model gate closure phase, avoiding speculative code churn on frozen, verified code takes precedence; no code change is made.
+2. **Finding 2 — Deduplicate baseline `build_features(raw)` in guard tests** (`tests/test_features.py:L132, L165`):
+   - **Status**: **Rejected**.
+   - **Reason**: The baseline must not be shared mutably across test cases. Retaining independent, self-contained baseline execution guarantees strict test isolation and prevents shared state from compromising leakage verification.
