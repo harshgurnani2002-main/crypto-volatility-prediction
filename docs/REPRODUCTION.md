@@ -59,6 +59,7 @@ Fresh virtual environments were created in both clones using Python 3.12 (`CPyth
 | **`scikit-learn`** | `==1.9.1` | `1.9.1` | Match (Pinned) |
 | **`pyarrow`** | `==26.0.1` | `26.0.1` | Match (Pinned) |
 | **`pytest`** | `==9.2.0` | `9.2.0` | Match (Pinned) |
+| **`matplotlib`** | `==3.11.2` | `3.11.2` | Match (Pinned) |
 | `xgboost` | `==3.4.1` | `3.4.1` | Match (Pinned) |
 | `lightgbm` | `==4.7.0` | `4.7.0` | Match (Pinned) |
 | `optuna` | `==5.1.0` | `5.1.0` | Match (Pinned) |
@@ -66,6 +67,13 @@ Fresh virtual environments were created in both clones using Python 3.12 (`CPyth
 | `streamlit` | `==1.67.0` | `1.67.0` | Match (Pinned) |
 | `plotly` | `==7.1.0` | `7.1.0` | Match (Pinned) |
 | `joblib` | `==1.6.0` | `1.6.0` | Match (Pinned) |
+
+### Execution Environment for EDA & Sensitivity Audit (Run H)
+- **Python**: `3.12.15` (GCC 15.3.1)
+- **pandas**: `3.1.1`
+- **numpy**: `2.5.5`
+- **scikit-learn**: `1.9.1`
+- **matplotlib**: `3.11.2`
 
 > [!NOTE]
 > **Dependency Pinning Notice**: `requirements.txt` strictly pins all 12 direct / top-level project dependencies with exact versions (`==`). However, transitive dependencies (such as `scipy`, `narwhals`, `threadpoolctl`, `alembic`, `sqlalchemy`, `altair`, etc.) are resolved dynamically during installation. For complete bit-for-bit transitive determinism across arbitrary non-cached environments, a lockfile (such as `uv.lock` or `requirements.lock`) is recommended.
@@ -81,8 +89,8 @@ Fresh virtual environments were created in both clones using Python 3.12 (`CPyth
 | `train` | Defined | Runs `python -m src.model_training` |
 | `test` | Defined | Runs `pytest -v tests/` |
 | `clean` | Defined | Removes caches, pycache, and artifacts |
-| `eda` | Defined (Placeholder) | Echoes placeholder notice for future Phase 2 |
-| `app` | Defined (Placeholder) | Runs `streamlit run app/app.py` |
+| `eda` | Defined | Runs `python -m src.eda` |
+| `app` | Defined | Runs `streamlit run app/app.py` |
 
 ---
 
@@ -154,4 +162,45 @@ The full test suite was executed across the original repository and both clean-r
 - `tests/test_external_data.py`: **17 / 17 passed**
 - `tests/test_features.py`: **15 / 15 passed**
 - `tests/test_models.py`: **8 / 8 passed**
-- **Overall Total: 62 passed in all environments.**
+- `tests/test_eda.py`: **11 / 11 passed**
+- `tests/test_app.py`: **4 / 4 passed**
+- **Overall Total: 77 passed in current repository.**
+
+---
+
+## 8. Streamlit Risk Terminal Dashboard Verification (Run D)
+
+A production-grade, light-theme Streamlit analytical dashboard (`app/app.py`) was created to present frozen project results without retraining models or modifying data files.
+
+### Application File Inventory & Integrity
+
+| File Path | SHA-256 Checksum | Size (bytes) | Role |
+| :--- | :--- | :--- | :--- |
+| **`app/app.py`** | `c7673a8329ff7b4dfe10a5d4c22a295e5882d4363728e0092c3a8441b4336249` | 49,796 | Single-file Streamlit risk terminal application |
+| **`.streamlit/config.toml`** | `693475e19256a321779f3b7d7f610b92ace60dcf2846801382210423f7e6efe9` | 228 | Theme configuration (light base, `#2563eb` accent) |
+| **`tests/test_app.py`** | `435b36c281ed62538903c962df36f545b4bbb76e822eb7da3bc1e293489881b1` | 7,237 | Automated headless test suite (`AppTest`) |
+
+### Dashboard Verification Checks
+1. **Network Independence & Imports**:
+   - Strictly imports `streamlit`, `plotly`, `pandas`, `numpy`, `hashlib`, `json`, and `pathlib`.
+   - Verified via AST that `src.model_training`, `src.feature_engineering`, and `src.data_preprocessing` are **never imported**.
+2. **Read-Only Data Sources & Cryptographic Verification**:
+   - Loads only `predictions_test_primary.csv`, `evaluable_test_primary.csv`, `features_primary.parquet`, `eda_summary.json`, and manifests.
+   - On startup, verifies SHA-256 hashes against `MANIFEST_models.csv` and `MANIFEST_features.csv`.
+   - Verified via `test_tampered_hashed_file_triggers_error_banner` that any tampered input triggers a red error banner and halts metric rendering.
+3. **Guardrail Enforcement**:
+   - Every metric card and chart displays the Option A guardrail notice: `"Evaluated on 3,045 evaluable test rows only (Option A). Not a forecast of 2022 or of the May 2021 crash."`
+4. **Health Check Verification**:
+   - Launched server with `streamlit run app/app.py --server.port 8501 --server.headless true`.
+   - Endpoint `http://localhost:8501/_stcore/health` returned **HTTP 200** OK within 1.0s.
+   - Server cleanly stopped via SIGTERM.
+5. **Headless Visual Capture**:
+   - Captured full-resolution screenshots for all 7 pages into `docs/figures/app/`:
+     - `page1_overview.png` (301,447 bytes)
+     - `page2_model_comparison.png` (122,543 bytes)
+     - `page3_predictions_explorer.png` (173,612 bytes)
+     - `page4_coverage_calendar.png` (188,091 bytes)
+     - `page5_coins.png` (136,032 bytes)
+     - `page6_data_integrity.png` (243,138 bytes)
+     - `page7_limitations.png` (238,728 bytes)
+   - Stored locally without committing pending user review.

@@ -107,6 +107,18 @@ COIN_GROUP_RATIONALE: str = (
 )
 
 # -------------------------------------------------------------------------
+# DOCUMENTED SPLIT / TOKEN REDENOMINATION ARTIFACTS
+# -------------------------------------------------------------------------
+KNOWN_SPLIT_ARTIFACTS: List[Dict[str, object]] = [
+    {
+        "crypto_name": "Aave",
+        "date": "2020-10-03",
+        "ratio": 100.0,
+        "reason": "LEND to AAVE token migration / 100:1 redenomination on 2020-10-03 without historical price adjustment in dataset.csv",
+    }
+]
+
+# -------------------------------------------------------------------------
 # DATA PREPROCESSING & CADENCE CONSTRAINTS (Option A: Daily Regime)
 # -------------------------------------------------------------------------
 REGIME_CUTOFF_DATE: str = "2022-04-13"

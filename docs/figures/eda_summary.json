@@ -1,0 +1,279 @@
+{
+  "seed": 88,
+  "n_all_coins": 53,
+  "n_primary_coins": 48,
+  "total_panel_rows": 73971,
+  "primary_panel_rows": 67650,
+  "trends": {
+    "n_coins": 48,
+    "fixed_set_coins": [
+      "Bitcoin",
+      "Litecoin"
+    ],
+    "start_date": "2013-05-05",
+    "end_date": "2022-04-13",
+    "peak_normalized_close": 54.5008,
+    "peak_date": "2018-01-07",
+    "final_normalized_close": 16.8119,
+    "two_coin_geometric_mean_final": 104.5342,
+    "individual_pioneer_multiples": {
+      "Bitcoin": 355.1612,
+      "Litecoin": 30.7674,
+      "two_coin_geometric_mean": 104.5342
+    }
+  },
+  "distribution": {
+    "n_observations": 60084,
+    "mean": 0.002163,
+    "std": 0.075511,
+    "excess_kurtosis_full": 254.62,
+    "excess_kurtosis_raw": 254.62,
+    "excess_kurtosis_no_aave": 22.11,
+    "excess_kurtosis_no_quantized": 254.62,
+    "excess_kurtosis_no_top10": 12.62,
+    "pearson_kurtosis_full": 257.62,
+    "kurtosis_samples": {
+      "sample_1_raw": {
+        "label": "Raw Primary Sample",
+        "n": 60084,
+        "excess_kurtosis": 254.62,
+        "pearson_kurtosis": 257.62,
+        "description": "Full raw primary panel without exclusions"
+      },
+      "sample_2_no_aave": {
+        "label": "Sensitivity Output (Excluding KNOWN_SPLIT_ARTIFACTS)",
+        "n": 60083,
+        "excess_kurtosis": 22.11,
+        "pearson_kurtosis": 25.11,
+        "description": "Excluding known split artifacts defined in src.config.KNOWN_SPLIT_ARTIFACTS (Aave 2020-10-03 100:1 redenomination)"
+      },
+      "sample_3_no_top10": {
+        "label": "Excluding Top 10 Absolute Returns",
+        "n": 60074,
+        "excess_kurtosis": 12.62,
+        "pearson_kurtosis": 15.62,
+        "description": "Excluding top 10 largest absolute returns across all primary coins"
+      }
+    },
+    "figure_sample_used": "sample_1_raw",
+    "figure_sample_rationale": "Figure 2 plots the full raw primary sample (Sample 1) to preserve complete fidelity with the frozen dataset without selective filtering, while titles/captions report all three sample kurtoses.",
+    "iqr": 0.057654,
+    "mad": 0.028833,
+    "mad_scale": 0.042748,
+    "top_10_absolute_returns": [
+      {
+        "coin": "Aave",
+        "date": "2020-10-03",
+        "log_return": 4.6337,
+        "close_prev": 0.51657145,
+        "close_curr": 53.15148777,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      },
+      {
+        "coin": "Dogecoin",
+        "date": "2021-01-28",
+        "log_return": 1.5164,
+        "close_prev": 0.0074815,
+        "close_curr": 0.03408356,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      },
+      {
+        "coin": "Ethereum Classic",
+        "date": "2016-07-26",
+        "log_return": 1.4443,
+        "close_prev": 0.6024019718,
+        "close_curr": 2.5534799099,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      },
+      {
+        "coin": "Ethereum",
+        "date": "2015-08-08",
+        "log_return": -1.3029,
+        "close_prev": 2.7721199989,
+        "close_curr": 0.7533249855,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      },
+      {
+        "coin": "Dogecoin",
+        "date": "2013-12-19",
+        "log_return": 1.1677,
+        "close_prev": 0.00036163101322,
+        "close_curr": 0.00116248999257,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      },
+      {
+        "coin": "XRP",
+        "date": "2017-04-02",
+        "log_return": 1.0274,
+        "close_prev": 0.0218915008,
+        "close_curr": 0.0611589998,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      },
+      {
+        "coin": "EOS",
+        "date": "2017-07-02",
+        "log_return": 0.9903,
+        "close_prev": 1.0066900253,
+        "close_curr": 2.710050106,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      },
+      {
+        "coin": "Decentraland",
+        "date": "2017-12-06",
+        "log_return": 0.9226,
+        "close_prev": 0.0233647004,
+        "close_curr": 0.0587840006,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      },
+      {
+        "coin": "Cronos",
+        "date": "2019-03-12",
+        "log_return": 0.8692,
+        "close_prev": 0.0224642138,
+        "close_curr": 0.0535750903,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      },
+      {
+        "coin": "Cardano",
+        "date": "2017-11-28",
+        "log_return": 0.8615,
+        "close_prev": 0.0505929999,
+        "close_curr": 0.1197440028,
+        "is_quantized_price": false,
+        "prev_imputed": false,
+        "next_imputed": false
+      }
+    ]
+  },
+  "volatility_clustering": {
+    "asset": "Bitcoin",
+    "consecutive_observations": 3049,
+    "is_demeaned": true,
+    "nlags": 30,
+    "bound_95": 0.0355,
+    "bartlett_assumption": "Sample autocorrelations are asymptotically N(0, 1/N) under the null hypothesis of an i.i.d. process.",
+    "acf_lag1": 0.1992,
+    "pacf_lag1": 0.1992,
+    "acf_lag5": 0.0846,
+    "pacf_lag5": 0.0564
+  },
+  "correlation": {
+    "n_coins": 48,
+    "n_pairs": 1128,
+    "median_pairwise_correlation": 0.4683,
+    "mean_pairwise_correlation": 0.4404,
+    "min_pair": {
+      "coin1": "Aave",
+      "coin2": "UNUS SED LEO",
+      "correlation": 0.0135,
+      "overlap_days": 416
+    },
+    "max_pair": {
+      "coin1": "Bitcoin",
+      "coin2": "Wrapped Bitcoin",
+      "correlation": 0.9424,
+      "overlap_days": 1015
+    },
+    "min_overlap_pair": {
+      "coin1": "Aave",
+      "coin2": "Toncoin",
+      "correlation": 0.1879,
+      "overlap_days": 132,
+      "close_overlap_days": 179
+    },
+    "overlap_measures": {
+      "aave_toncoin": {
+        "observed_close_overlap_days": 179,
+        "observed_return_overlap_days": 132,
+        "difference_days": 47,
+        "difference_breakdown": {
+          "genesis_row": 1,
+          "preceding_day_imputed_boundary": 46
+        }
+      },
+      "min_close_overlap_pair": {
+        "coin1": "Aave",
+        "coin2": "Toncoin",
+        "close_overlap_days": 179
+      },
+      "min_return_overlap_pair": {
+        "coin1": "Aave",
+        "coin2": "Toncoin",
+        "return_overlap_days": 132,
+        "correlation": 0.1879
+      }
+    }
+  },
+  "coverage": {
+    "n_coins_tracked": 53,
+    "date_range": [
+      "2020-10-01",
+      "2022-04-13"
+    ],
+    "test_dropout_dates_count": 72,
+    "denominator_note": "The 53-coin denominator reflects the full panel study universe and includes coins prior to their genesis listing dates."
+  },
+  "liquidity_vs_volatility": {
+    "n_observations": 53578,
+    "n_unique_dates": 2802,
+    "n_bootstrap_resamples": 1000,
+    "spearman_coefficient": 0.1586,
+    "spearman_bootstrap_ci_95": [
+      0.1397,
+      0.1769
+    ],
+    "spearman_pvalue": null,
+    "pvalue_valid": false,
+    "pvalue_invalid_reason": "Panel observations share contemporaneous market shocks and temporal dependence; i.i.d. p-value is invalid."
+  },
+  "monthly_target_counts": {
+    "all_target_valid": {
+      "2020-12": 572,
+      "2021-01": 485,
+      "2021-02": 1080,
+      "2021-03": 585,
+      "2021-04": 1305,
+      "2021-05": 188,
+      "2021-06": 1081,
+      "2021-07": 188,
+      "2021-08": 616,
+      "2021-10": 96,
+      "2021-11": 192,
+      "2021-12": 48
+    },
+    "evaluable": {
+      "2020-12": 484,
+      "2021-01": 44,
+      "2021-02": 652,
+      "2021-03": 0,
+      "2021-04": 1161,
+      "2021-05": 0,
+      "2021-06": 610,
+      "2021-07": 94,
+      "2021-08": 0,
+      "2021-10": 0,
+      "2021-11": 0,
+      "2021-12": 0
+    },
+    "total_all_target_valid": 6436,
+    "total_evaluable": 3045
+  }
+}

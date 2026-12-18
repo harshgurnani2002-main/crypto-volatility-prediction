@@ -54,8 +54,10 @@ train:
 	@echo "Model training complete."
 
 eda:
-	@echo "Statistical exploratory data analysis will be implemented in Phase 2."
+	@echo "Generating exploratory data analysis figures and summary..."
+	@PYTHONPATH=. $(PYTHON) -m src.eda
+	@echo "EDA complete."
 
 app:
-	@echo "Launching Streamlit Risk Terminal (Placeholder)..."
+	@echo "Launching Streamlit Risk Terminal..."
 	@PYTHONPATH=. $(PYTHON) -m streamlit run app/app.py
